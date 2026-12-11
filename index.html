@@ -1,0 +1,702 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#103B64">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Cuentas</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%23103B64'/%3E%3Ctext x='32' y='44' font-size='34' text-anchor='middle' fill='white' font-family='Arial'%3E$%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.19.0/dist/tabler-icons.min.css">
+<script src="https://cdn.jsdelivr.net/npm/@azure/msal-browser@2.39.0/lib/msal-browser.min.js"></script>
+<style>
+:root{--marino:#103B64;--azul:#0680C4;--pizarra:#212934;--gris:#4A4E57;--claro:#E2E2E2;--fondo:#F3F5F7;--linea:#e6eaee;
+--vbg:#E2F2E7;--vtx:#1a5c30;--abg:#FCEFD6;--atx:#8a5600;--rbg:#FBE4E4;--rtx:#a32020;--bbg:#E3F1FA;--pbg:#EEE8F4;--ptx:#5B3A7A;--tbg:#E1F2F1;--ttx:#17635e}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--fondo);color:var(--pizarra);font-family:Aptos,"Segoe UI",system-ui,-apple-system,Roboto,sans-serif;font-size:15px;line-height:1.4}
+button{font:inherit;cursor:pointer}
+header{background:var(--marino);color:#fff;padding:12px 16px;padding-top:max(12px,env(safe-area-inset-top));display:flex;align-items:center;gap:10px;position:sticky;top:0;z-index:5}
+header .tit{font-size:18px;font-weight:600;flex:1}
+header .fec{font-size:12px;opacity:.85}
+@media(max-width:430px){header .fec{display:none}}
+header button{background:transparent;border:1px solid rgba(255,255,255,.45);color:#fff;border-radius:6px;padding:5px 9px;font-size:13px;display:flex;align-items:center;gap:4px}
+main{max-width:1100px;margin:0 auto;padding:12px}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}
+.tile{background:#fff;border-radius:8px;padding:10px 12px;border-top:3px solid var(--azul)}
+.tile .l{font-size:12px;color:var(--gris)}
+.tile .v{font-size:21px;font-weight:600}
+.tile .s{font-size:12px;color:var(--gris)}
+.libre{grid-column:1/3;border-radius:8px;padding:10px 12px;background:var(--vbg);color:var(--vtx)}
+.libre.rojo{background:var(--rbg);color:var(--rtx)}
+.libre .v{font-size:24px;font-weight:600}
+.libre .s{font-size:12px}
+.carga{background:#fff;border:1px solid #bcd8ec;border-radius:8px;display:flex;align-items:center;gap:6px;padding:5px 5px 5px 12px;margin-bottom:12px}
+.carga input{flex:1;border:0;outline:0;font:inherit;font-size:16px;color:var(--pizarra);background:transparent;min-width:0}
+.carga .mic{background:transparent;border:0;color:var(--azul);font-size:22px;padding:4px 6px}
+.btn{background:var(--marino);color:#fff;border:1px solid var(--marino);border-radius:6px;padding:8px 14px;font-size:14px}
+.btn.sec{background:#fff;color:var(--marino)}
+.btn.peligro{background:#fff;color:var(--rtx);border-color:var(--rtx)}
+.ficha{background:#fff;border-radius:8px;overflow:hidden;border:1px solid #d7dde3;margin-bottom:14px}
+.cab{background:var(--marino);color:#fff;padding:8px 12px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.cab .n{font-weight:600}
+.tag{font-size:11px;padding:2px 7px;border-radius:4px;white-space:nowrap}
+.t-Fijo{background:var(--bbg);color:var(--marino)}.t-Servicio{background:var(--abg);color:var(--atx)}.t-Tarjeta{background:var(--pbg);color:var(--ptx)}
+.t-Crédito{background:var(--rbg);color:var(--rtx)}.t-Comida{background:var(--vbg);color:var(--vtx)}.t-Gasto{background:var(--tbg);color:var(--ttx)}
+.t-Cobro{background:var(--bbg);color:var(--azul)}.t-Saldo{background:var(--claro);color:var(--pizarra)}
+.ficha table{width:100%;border-collapse:collapse;font-size:14px}
+.ficha td{padding:7px 12px;border-bottom:1px solid #f0f2f4}
+.ficha td:first-child{color:var(--gris)}
+.ficha td:last-child{text-align:right}
+.ficha input,.ficha select{font:inherit;font-size:16px;width:100%;padding:6px 8px;border:1px solid #c9d1d9;border-radius:6px;text-align:right;color:var(--pizarra);background:#fff}
+.ficha .acc{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:10px 12px}
+.ficha .acc.tres{grid-template-columns:1fr 1fr 1fr}
+.ficha .chk{display:flex;align-items:center;justify-content:flex-end;gap:6px}
+.ficha .chk input{width:auto}
+.sub{font-size:12px;color:var(--gris)}
+.am{color:var(--atx)}
+.sec-tit{font-size:13px;color:var(--gris);margin:4px 2px 6px}
+.qs{display:grid;grid-template-columns:1fr;gap:10px;align-items:start}
+@media(min-width:900px){.qs{grid-template-columns:1fr 1fr}.tiles{grid-template-columns:1fr 1fr 2fr}.libre{grid-column:auto}main{padding:16px}}
+.q{background:#fff;border-radius:8px;overflow:hidden;border-left:5px solid #22703f}
+.q.amarillo{border-left-color:#946000}.q.rojo{border-left-color:#c62828}.q.cerrada{border-left-color:#9aa0a8}
+.q .cab{cursor:pointer;font-size:14px}
+.q.cerrada .cab{background:#e9ecef;color:var(--gris)}
+.it{display:flex;align-items:center;gap:8px;padding:7px 12px;border-bottom:1px solid #eef0f2;font-size:14px}
+.it .c{flex:1;min-width:0}
+.it .m{text-align:right;white-space:nowrap;min-width:84px}
+.it .ck{flex:none;width:22px;height:22px;border:1.5px solid #8a8f98;border-radius:5px;background:#fff;padding:0;color:#fff;font-size:15px;line-height:19px;text-align:center}
+.it.pag .c,.it.pag .m{color:#9aa0a8;text-decoration:line-through}
+.it.pag .ck{background:#22703f;border-color:#22703f}
+.it.click{cursor:pointer}
+.it .x{background:transparent;border:0;color:#9aa0a8;font-size:18px;padding:0 2px}
+.pie{display:flex;justify-content:space-between;padding:8px 12px;font-size:14px;background:var(--vbg);color:var(--vtx)}
+.q.amarillo .pie{background:var(--abg);color:var(--atx)}.q.rojo .pie{background:var(--rbg);color:var(--rtx)}.q.cerrada .pie{background:#f1f3f5;color:var(--gris)}
+.guardar{color:var(--marino)}
+.pie b,.guardar b{font-weight:600}
+#aviso{position:fixed;left:50%;transform:translateX(-50%);bottom:max(16px,env(safe-area-inset-bottom));background:var(--pizarra);color:#fff;padding:9px 16px;border-radius:8px;font-size:14px;display:none;z-index:20;max-width:92vw}
+#aviso.err{background:var(--rtx)}
+.panel{background:#fff;border-radius:8px;padding:16px;margin:10px 0}
+.panel h2{font-size:17px;margin:0 0 8px;color:var(--marino)}
+.panel input{font:inherit;font-size:16px;width:100%;padding:8px;border:1px solid #c9d1d9;border-radius:6px;margin:4px 0 10px}
+.vacio{padding:10px 12px;font-size:13px;color:var(--gris)}
+</style>
+</head>
+<body>
+<header>
+  <span class="tit">Cuentas</span>
+  <span class="fec" id="hoyTxt"></span>
+  <button id="bExcel" title="Abrir el Excel"><i class="ti ti-file-spreadsheet"></i>Excel</button>
+  <button id="bAct" title="Actualizar"><i class="ti ti-refresh"></i>Actualizar</button>
+</header>
+<main>
+  <section id="sLogin" class="panel" hidden>
+    <h2>Ingresar</h2>
+    <p class="sub">Con la cuenta de Microsoft 365.</p>
+    <button class="btn" id="bLogin">Ingresar con Microsoft</button>
+  </section>
+  <section id="sConf" class="panel" hidden>
+    <h2>Configuración</h2>
+    <label class="sub">Id. de aplicación (cliente)</label><input id="cfgCli">
+    <label class="sub">Id. de directorio (inquilino)</label><input id="cfgTen">
+    <button class="btn" id="bConf">Guardar</button>
+  </section>
+  <section id="sKey" class="panel" hidden>
+    <h2>Clave de Gemini</h2>
+    <p class="sub">Se guarda en la hoja Config del Excel.</p>
+    <input id="inKey" autocomplete="off">
+    <button class="btn" id="bKey">Guardar clave</button>
+  </section>
+  <section id="sApp" hidden>
+    <div class="tiles">
+      <div class="tile"><div class="l">Tenés hoy</div><div class="v" id="vHoy"></div><div class="s" id="sHoy"></div></div>
+      <div class="tile"><div class="l">Próximo cobro</div><div class="v" id="vCob" style="font-size:17px"></div><div class="s" id="sCob"></div></div>
+      <div class="libre" id="boxLibre"><div class="l" style="font-size:12px">Podés gastar libre hasta el cobro</div><div class="v" id="vLibre"></div><div class="s" id="sLibre"></div></div>
+    </div>
+    <div class="carga">
+      <input id="inCarga" placeholder="Escribí un gasto o un vencimiento" autocomplete="off" enterkeyhint="send">
+      <button class="mic" id="bMic" title="Dictar" hidden><i class="ti ti-microphone"></i></button>
+      <button class="btn" id="bCargar">Cargar</button>
+    </div>
+    <div id="ficha"></div>
+    <div class="sec-tit">Quincenas</div>
+    <div class="qs" id="qs"></div>
+    <div class="sec-tit" id="titCerr" style="margin-top:14px" hidden>Cerradas</div>
+    <div class="qs" id="qsCerr"></div>
+  </section>
+</main>
+<div id="aviso"></div>
+<script>
+"use strict";
+/* ===== Configuración fija (se completa con los datos de Azure) ===== */
+const CLIENT_ID = "cd68d38c-edf3-4380-b4a1-5e6ef1c427e4";
+const TENANT_ID = "2469bb2f-4f26-4959-ba53-73bfb205d531";
+const RUTA_EXCEL = "/Personal/Cuentas.xlsx";
+const SCOPES = ["User.Read", "Files.ReadWrite"];
+
+const qsParams = new URLSearchParams(location.search);
+const DEMO = qsParams.has("demo");
+const $ = id => document.getElementById(id);
+const DIAS = ["dom","lun","mar","mié","jue","vie","sáb"];
+const MESES = ["enero","febrero","marzo","abril","mayo","junio","julio","agosto","septiembre","octubre","noviembre","diciembre"];
+const TIPOS = ["Fijo","Servicio","Tarjeta","Crédito","Comida","Gasto","Cobro"];
+const COLS = ["ID","Fecha","Concepto","Tipo","Monto","Mes","Pagado","Medio","Nota","Creado","Anulado"];
+
+/* ===== Fechas ===== */
+const pad = n => String(n).padStart(2,"0");
+function hoyIso(){ if (DEMO && qsParams.get("hoy")) return qsParams.get("hoy"); const d=new Date(); return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate()); }
+function toD(iso){ const [y,m,d]=iso.split("-").map(Number); return new Date(Date.UTC(y,m-1,d)); }
+function fromD(dt){ return dt.getUTCFullYear()+"-"+pad(dt.getUTCMonth()+1)+"-"+pad(dt.getUTCDate()); }
+function addDays(iso,n){ const d=toD(iso); d.setUTCDate(d.getUTCDate()+n); return fromD(d); }
+function diffDays(a,b){ return Math.round((toD(b)-toD(a))/86400000); }
+function dow(iso){ return DIAS[toD(iso).getUTCDay()]; }
+function fCorta(iso){ return iso.slice(8,10)+"/"+iso.slice(5,7)+" ("+dow(iso)+")"; }
+function fLarga(iso){ return iso.slice(8,10)+"/"+iso.slice(5,7)+"/"+iso.slice(0,4)+" ("+dow(iso)+")"; }
+function mesTxt(m){ const t=MESES[+m.slice(5,7)-1]+" "+m.slice(0,4); return t[0].toUpperCase()+t.slice(1); }
+function diasMes(m){ const [y,mm]=m.split("-").map(Number); return new Date(Date.UTC(y,mm,0)).getUTCDate(); }
+function serialAIso(n){ const d=new Date(Date.UTC(1899,11,30)); d.setUTCDate(d.getUTCDate()+Math.floor(n)); return fromD(d); }
+function parseFecha(v){
+  if (v===null||v===undefined||v==="") return "";
+  if (typeof v==="number") return serialAIso(v);
+  let s=String(v).trim().replace(/^'/,"");
+  let m=s.match(/^(\d{4})-(\d{2})-(\d{2})/); if (m) return m[1]+"-"+m[2]+"-"+m[3];
+  m=s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/); if (m) return m[3]+"-"+pad(m[2])+"-"+pad(m[1]);
+  return "";
+}
+function parseMes(v){
+  if (v===null||v===undefined||v==="") return "";
+  if (typeof v==="number") return serialAIso(v).slice(0,7);
+  const s=String(v).trim().replace(/^'/,"");
+  let m=s.match(/^(\d{4})-(\d{2})/); if (m) return m[1]+"-"+m[2];
+  m=s.match(/^(\d{1,2})\/(\d{4})$/); if (m) return m[2]+"-"+pad(m[1]);
+  m=s.match(/^\d{1,2}\/(\d{1,2})\/(\d{4})/); if (m) return m[2]+"-"+pad(m[1]);
+  return "";
+}
+function mesesEntre(a,b){ const r=[]; let [y,m]=a.split("-").map(Number); const [yb,mb]=b.split("-").map(Number);
+  while (y<yb||(y===yb&&m<=mb)){ r.push(y+"-"+pad(m)); m++; if(m>12){m=1;y++;} } return r; }
+function ahoraTxt(){ const d=new Date(); return d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate())+" "+pad(d.getHours())+":"+pad(d.getMinutes())+":"+pad(d.getSeconds()); }
+
+/* ===== Números y textos ===== */
+const fmt0 = new Intl.NumberFormat("es-AR",{maximumFractionDigits:0});
+const fmt2 = new Intl.NumberFormat("es-AR",{minimumFractionDigits:2,maximumFractionDigits:2});
+function plata(n){ if (n===null||n===undefined||isNaN(n)) return "—"; const r=Math.round(n); return (r<0?"−$":"$")+fmt0.format(Math.abs(r)); }
+function num(v){ if (v===null||v===undefined||v==="") return null; if (typeof v==="number") return v;
+  let s=String(v).replace(/[$\s]/g,""); if (/,\d{1,2}$/.test(s)) s=s.replace(/\./g,"").replace(",","."); else s=s.replace(/[.,]/g,"");
+  const n=parseFloat(s); return isNaN(n)?null:n; }
+function norm(s){ return String(s||"").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").replace(/\s+/g," ").trim(); }
+function esc(s){ return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+function si(v){ return /^(si|sí|x|1|true|verdadero)$/i.test(String(v??"").trim()); }
+
+/* ===== Aviso ===== */
+let avisoT=null;
+function aviso(txt,ms,err){ const a=$("aviso"); a.textContent=txt; a.className=err?"err":""; a.style.display="block"; clearTimeout(avisoT); if (ms) avisoT=setTimeout(()=>a.style.display="none",ms); }
+function avisoFin(){ $("aviso").style.display="none"; }
+
+/* ===== Acceso a Microsoft (MSAL + Graph) ===== */
+let msalApp=null, cuenta=null;
+function idsConf(){ return { cli: CLIENT_ID || localStorage.getItem("fin_cli") || "", ten: TENANT_ID || localStorage.getItem("fin_ten") || "" }; }
+async function iniciarMsal(){
+  const {cli,ten}=idsConf();
+  msalApp=new msal.PublicClientApplication({
+    auth:{clientId:cli, authority:"https://login.microsoftonline.com/"+ten, redirectUri:location.origin+location.pathname},
+    cache:{cacheLocation:"localStorage", storeAuthStateInCookie:true}
+  });
+  const r=await msalApp.handleRedirectPromise();
+  if (r && r.account) cuenta=r.account;
+  if (!cuenta){ const a=msalApp.getAllAccounts(); if (a.length) cuenta=a[0]; }
+}
+async function token(){
+  try { const r=await msalApp.acquireTokenSilent({scopes:SCOPES, account:cuenta}); return r.accessToken; }
+  catch(e){ await msalApp.acquireTokenRedirect({scopes:SCOPES, account:cuenta}); throw new Error("Redirigiendo al inicio de sesión"); }
+}
+const WB = "https://graph.microsoft.com/v1.0/me/drive/root:"+encodeURI(RUTA_EXCEL)+":";
+async function graph(metodo, ruta, cuerpo, intento=0){
+  const t=await token();
+  const r=await fetch(ruta.startsWith("http")?ruta:WB+ruta,{method:metodo, headers:{Authorization:"Bearer "+t,"Content-Type":"application/json"}, body:cuerpo?JSON.stringify(cuerpo):undefined});
+  if ((r.status===429||r.status>=500) && intento<2){ await new Promise(s=>setTimeout(s,1500*(intento+1))); return graph(metodo,ruta,cuerpo,intento+1); }
+  if (!r.ok){ let m=""; try{ m=(await r.json()).error.message; }catch(e){} if (r.status===404) throw new Error("No encontramos "+RUTA_EXCEL+" en OneDrive"); throw new Error("Error de Microsoft ("+r.status+") "+m); }
+  return r.status===204?null:r.json();
+}
+
+/* ===== Capa de datos: Excel real o memoria (demo) ===== */
+const api = {
+  async tabla(nombre){
+    if (DEMO) return { inicio: 2, filas: DEMO_DATOS[nombre].map(f=>f.slice()) };
+    const r=await graph("GET","/workbook/tables/"+nombre+"/range?$select=address,values");
+    const fila1=+r.address.split("!")[1].match(/\d+/)[0];
+    return { inicio: fila1+1, filas: r.values.slice(1) };
+  },
+  async agregar(nombre, valores){
+    if (DEMO){ DEMO_DATOS[nombre].push(valores.map(v=>typeof v==="string"?v.replace(/^'/,""):v)); return; }
+    await graph("POST","/workbook/tables/"+nombre+"/rows/add",{values:[valores]});
+  },
+  async actualizar(hoja, fila, valores){
+    if (DEMO){ DEMO_DATOS[hoja][fila-2]=valores.map(v=>typeof v==="string"?v.replace(/^'/,""):v); return; }
+    const col=String.fromCharCode(64+valores.length);
+    await graph("PATCH","/workbook/worksheets/"+encodeURIComponent(hoja)+"/range(address='A"+fila+":"+col+fila+"')",{values:[valores]});
+  },
+  async celda(hoja, dir, valor){
+    if (DEMO){ const c=dir.charCodeAt(0)-65, f=+dir.slice(1); DEMO_DATOS[hoja][f-2][c]=valor; return; }
+    await graph("PATCH","/workbook/worksheets/"+encodeURIComponent(hoja)+"/range(address='"+dir+"')",{values:[[valor]]});
+  },
+  async urlExcel(){ if (DEMO) return null; const r=await graph("GET","?$select=webUrl"); return r.webUrl; }
+};
+
+/* ===== Lectura ===== */
+let D=null;
+async function leerTodo(){
+  const [tm,tf,ta,tc]=await Promise.all([api.tabla("Movimientos"),api.tabla("Fijos"),api.tabla("Alias"),api.tabla("Config")]);
+  const mov=[]; tm.filas.forEach((f,i)=>{ if (!f.some(v=>v!==""&&v!==null)) return;
+    mov.push({fila:tm.inicio+i, id:String(f[0]||""), fecha:parseFecha(f[1]), concepto:String(f[2]||"").trim(), tipo:String(f[3]||"").trim(),
+      monto:num(f[4]), mes:parseMes(f[5]), pagado:si(f[6]), medio:String(f[7]||""), nota:String(f[8]||""), creado:String(f[9]||"").replace(/^'/,""), anulado:si(f[10])}); });
+  const fijos=[]; tf.filas.forEach((f,i)=>{ if (!String(f[0]||"").trim()) return;
+    fijos.push({fila:tf.inicio+i, concepto:String(f[0]).trim(), tipo:String(f[1]||"Fijo").trim(), monto:num(f[2]), dia:+f[3]||1,
+      desde:parseMes(f[4]), hasta:parseMes(f[5]), regla:norm(f[6]), sin:String(f[7]||"").split(/[,; ]+/).filter(Boolean).map(Number), alias:String(f[8]||"")}); });
+  const alias=[]; ta.filas.forEach(f=>{ if (String(f[0]||"").trim()) alias.push({palabra:String(f[0]).trim(), concepto:String(f[1]||"").trim()}); });
+  const cfg={}; tc.filas.forEach((f,i)=>{ if (String(f[0]||"").trim()) cfg[String(f[0]).trim()]={valor:f[1], fila:tc.inicio+i}; });
+  D={mov,fijos,alias,cfg};
+}
+function cfgV(k,def){ const c=D.cfg[k]; if (!c||c.valor===""||c.valor===null) return def; return c.valor; }
+function cfgN(k,def){ const v=num(cfgV(k,null)); return v===null?def:v; }
+
+/* ===== Motor de cálculo ===== */
+function contarDia(m, wd){ let c=0; const n=diasMes(m); for(let d=1;d<=n;d++){ if (toD(m+"-"+pad(d)).getUTCDay()===wd) c++; } return c; }
+function montoTerapias(m){ return contarDia(m,2)*cfgN("TerapiaMartes",24000)+contarDia(m,3)*cfgN("TerapiaMiercoles",7500)+cfgN("Pileta",45000); }
+function inicioIso(){ return parseFecha(cfgV("Inicio","")) || hoyIso(); }
+
+function generar(hasta){
+  const inicio=inicioIso(); const ev=[]; const porClave={};
+  const meses=mesesEntre(inicio.slice(0,7), hasta.slice(0,7));
+  for (const f of D.fijos){
+    for (const m of meses){
+      if (f.desde && m<f.desde) continue;
+      if (f.hasta && m>f.hasta) continue;
+      if (f.sin.includes(+m.slice(5,7))) continue;
+      const fecha=m+"-"+pad(Math.min(f.dia,diasMes(m)));
+      if (fecha<inicio||fecha>hasta) continue;
+      const variable=f.regla==="variable";
+      let monto=f.monto; if (f.regla==="terapias") monto=montoTerapias(m);
+      const e={clave:norm(f.concepto)+"|"+m, concepto:f.concepto, tipo:f.tipo, fecha, mes:m, monto:variable?null:monto,
+        estimado:f.regla==="estimado", falta:variable||monto===null, pagado:false, nota:"", fijo:f, mov:null, creado:""};
+      ev.push(e); porClave[e.clave]=e;
+    }
+  }
+  const sueltos=[];
+  for (const mv of D.mov.slice().sort((a,b)=>a.fila-b.fila)){
+    if (mv.tipo==="Saldo"){ if(!mv.anulado && mv.fecha) sueltos.push({clave:"saldo|"+mv.id, concepto:"Saldo informado", tipo:"Saldo", fecha:mv.fecha, mes:mv.fecha.slice(0,7), monto:mv.monto, mov:mv, creado:mv.creado}); continue; }
+    const mes=mv.mes||(mv.fecha?mv.fecha.slice(0,7):""); const clave=norm(mv.concepto)+"|"+mes;
+    const e=porClave[clave];
+    if (e && mv.tipo!=="Comida" && mv.tipo!=="Gasto"){
+      if (mv.anulado){ e.anulado=true; e.mov=mv; continue; }
+      e.anulado=false;
+      if (mv.fecha) e.fecha=mv.fecha;
+      if (mv.monto!==null){ e.monto=mv.monto; e.falta=false; e.estimado=false; }
+      e.pagado=mv.pagado; e.nota=mv.nota; e.mov=mv; e.creado=mv.creado;
+    } else {
+      if (mv.anulado||!mv.fecha) continue;
+      sueltos.push({clave:"mov|"+mv.id+"|"+mv.fila, concepto:mv.concepto, tipo:mv.tipo||"Gasto", fecha:mv.fecha, mes, monto:mv.monto,
+        falta:mv.monto===null, pagado:mv.pagado, nota:mv.nota, medio:mv.medio, mov:mv, fijo:null, creado:mv.creado,
+        gasto:mv.tipo==="Comida"||mv.tipo==="Gasto"});
+    }
+  }
+  return ev.filter(e=>!e.anulado).concat(sueltos.filter(e=>e.fecha>=inicio&&e.fecha<=hasta));
+}
+function fase(e){ if (e.tipo==="Cobro") return 0; if (e.gasto||e.tipo==="Saldo") return 2; return e.pagado?1:3; }
+function ordenar(ev){ return ev.slice().sort((a,b)=> a.fecha<b.fecha?-1:a.fecha>b.fecha?1: fase(a)-fase(b) || (fase(a)===2? String(a.creado).localeCompare(String(b.creado)):0)); }
+function aplicar(bal,e){ if (e.tipo==="Saldo") return e.monto??bal; const m=e.monto||0; return e.tipo==="Cobro"?bal+m:bal-m; }
+function esCuenta(e){ return !e.gasto && e.tipo!=="Cobro" && e.tipo!=="Saldo"; }
+
+function calcular(){
+  const hoy=hoyIso(); const inicio=inicioIso();
+  const hasta=addDays(hoy>inicio?hoy:inicio, 125);
+  const ev=ordenar(generar(hasta));
+  const comida=cfgN("ComidaDiaria",15000);
+  const cobros=[...new Set(ev.filter(e=>e.tipo==="Cobro"&&e.fijo).map(e=>e.fecha))].sort();
+  const bordes=[inicio, ...cobros.filter(d=>d>inicio)];
+  const Q=bordes.map((s,i)=>({inicio:s, fin: i+1<bordes.length? addDays(bordes[i+1],-1) : hasta, esCobro:cobros.includes(s)})).filter(q=>q.fin>=q.inicio);
+  Q.pop();
+  for (const q of Q){
+    q.ev=ev.filter(e=>e.fecha>=q.inicio&&e.fecha<=q.fin);
+    q.dias=diffDays(q.inicio,q.fin)+1;
+    q.presupuesto=q.dias*comida;
+    q.cobro=q.ev.filter(e=>e.tipo==="Cobro").reduce((s,e)=>s+(e.monto||0),0);
+    q.cuentas=q.ev.filter(esCuenta);
+    q.gastos=q.ev.filter(e=>e.gasto);
+    q.falta=q.cuentas.some(e=>e.falta);
+    q.estado = q.fin<hoy ? "cerrada" : (q.inicio<=hoy ? "actual" : "futura");
+  }
+  // saldo real hasta hoy
+  let bal=0; for (const e of ev){ if (e.fecha>hoy) break; bal=aplicar(bal,e); }
+  const balHoy=bal;
+  const haySaldo=ev.some(e=>e.tipo==="Saldo"&&e.fecha<=hoy);
+  const qi=Q.findIndex(q=>q.estado==="actual");
+  const qa=Q[qi];
+  let reserva=0, diasRest=0, comidaHoy=0;
+  if (qa){ diasRest=diffDays(hoy,qa.fin)+1; comidaHoy=ev.filter(e=>e.fecha===hoy&&e.tipo==="Comida").reduce((s,e)=>s+(e.monto||0),0);
+    reserva=Math.max(0, diasRest*comida-comidaHoy); qa.reserva=reserva; qa.diasRest=diasRest; qa.comidaGastada=q_comida(qa); }
+  // proyección
+  const horizonte = Q[qi+1]? Q[qi+1].fin : (qa?qa.fin:hoy);
+  let p=balHoy-reserva, minimo=p;
+  for (const q of Q){
+    if (q.estado==="cerrada"){ let b=0; for (const e of ev){ if (e.fecha>q.fin) break; b=aplicar(b,e);} q.saldoFin=b; continue; }
+    let comidaPend = q.estado==="futura";
+    for (const e of q.ev){
+      if (e.fecha<=hoy) continue;
+      if (comidaPend && !(e.tipo==="Cobro" && e.fecha===q.inicio)){ p-=q.presupuesto; comidaPend=false; if (q.inicio<=horizonte) minimo=Math.min(minimo,p); }
+      p=aplicar(p,e); if (e.fecha<=horizonte) minimo=Math.min(minimo,p);
+    }
+    if (comidaPend){ p-=q.presupuesto; if (q.inicio<=horizonte) minimo=Math.min(minimo,p); }
+    q.saldoFin=p;
+  }
+  Q.forEach((q,i)=>{ const n=Q[i+1]; if (!n||q.estado==="cerrada") return;
+    const nec=n.cuentas.reduce((s,e)=>s+(e.monto||0),0)+n.presupuesto-n.cobro; q.guardar=nec>0?nec:0; q.sig=n;
+    q.color = q.saldoFin<0 ? "rojo" : (q.falta ? "amarillo" : "verde"); });
+  const proxCobro=cobros.find(d=>d>hoy);
+  const montoProx=proxCobro? ev.filter(e=>e.tipo==="Cobro"&&e.fecha===proxCobro).reduce((s,e)=>s+(e.monto||0),0):0;
+  return {hoy, Q, balHoy, haySaldo, reserva, diasRest, libre:minimo, proxCobro, montoProx, qa, ev};
+  function q_comida(q){ return q.ev.filter(e=>e.tipo==="Comida"&&e.fecha<=hoy).reduce((s,e)=>s+(e.monto||0),0); }
+}
+
+/* ===== Pantalla ===== */
+let R=null; const abiertas=new Set(); const gastosAbiertos=new Set();
+function render(){
+  R=calcular();
+  $("hoyTxt").textContent=fLarga(R.hoy);
+  $("vHoy").textContent=plata(R.balHoy);
+  $("sHoy").textContent=R.haySaldo?"":"Falta informar el saldo: escribí «tengo …»";
+  $("vCob").textContent=R.proxCobro?fCorta(R.proxCobro):"—";
+  $("sCob").textContent=R.proxCobro?plata(R.montoProx):"";
+  $("vLibre").textContent=plata(R.libre);
+  $("boxLibre").classList.toggle("rojo", R.libre<0);
+  const cd=cfgN("ComidaDiaria",15000), gh=R.diasRest*cd-R.reserva;
+  $("sLibre").textContent=R.diasRest?("Comida reservada "+plata(R.reserva)+" ("+fmt0.format(cd)+" × "+R.diasRest+" días"+(gh>0?" − "+fmt0.format(gh)+" gastado hoy":"")+")"):"";
+  const abiertasHtml=[], cerradasHtml=[];
+  const cerr=R.Q.filter(q=>q.estado==="cerrada").slice(-3).reverse();
+  for (const q of cerr) if (q.esCobro) cerradasHtml.push(htmlQ(q));
+  for (const q of R.Q.filter(q=>q.estado!=="cerrada").slice(0,5)) abiertasHtml.push(htmlQ(q));
+  $("qs").innerHTML=abiertasHtml.join("");
+  $("qsCerr").innerHTML=cerradasHtml.join("");
+  $("titCerr").hidden=!cerradasHtml.length;
+}
+function titQ(q){ return q.esCobro? "Cobro "+fCorta(q.inicio) : "Hasta el "+fCorta(q.fin); }
+function htmlQ(q,i){
+  const k=q.inicio; const abierta = abiertas.has(k) || (q.estado==="actual" && !abiertas.has("x"+k));
+  const cls="q "+(q.estado==="cerrada"?"cerrada":q.color);
+  let h='<div class="'+cls+'"><div class="cab" data-q="'+k+'"><span class="n">'+titQ(q)+(q.estado==="cerrada"?" · cerrada":"")+'</span><span>'+(q.cobro?plata(q.cobro)+" ":"")+'<i class="ti ti-chevron-'+(abierta?"up":"down")+'"></i></span></div>';
+  if (abierta){
+    if (!q.cuentas.length && !q.gastos.length) h+='<div class="vacio">Sin vencimientos</div>';
+    for (const e of q.cuentas){
+      const cl="it click"+(e.pagado?" pag":"");
+      const monto = e.falta? '<span class="am">'+(e.monto===null?"Falta":plata(e.monto))+'</span>' : plata(e.monto);
+      h+='<div class="'+cl+'" data-ev="'+esc(e.clave)+'"><button class="ck" data-pag="'+esc(e.clave)+'" title="Pagado">'+(e.pagado?"✓":"")+'</button>'+
+        '<span class="c">'+esc(e.concepto)+' <span class="sub">'+fCorta(e.fecha)+(e.estimado?' · <span class="am">estimado</span>':"")+'</span></span>'+
+        '<span class="tag t-'+esc(e.tipo)+'">'+esc(e.tipo)+'</span><span class="m">'+monto+'</span></div>';
+    }
+    if (q.gastos.length){
+      const tot=q.gastos.reduce((s,e)=>s+(e.monto||0),0); const ga=gastosAbiertos.has(k);
+      h+='<div class="it click" data-gq="'+k+'"><i class="ti ti-receipt" style="color:var(--ttx)"></i><span class="c">Gastos del día ('+q.gastos.length+')</span><span class="m">'+plata(tot)+' <i class="ti ti-chevron-'+(ga?"up":"down")+'"></i></span></div>';
+      if (ga) for (const e of q.gastos.slice().reverse()){
+        h+='<div class="it" style="padding-left:34px"><span class="c">'+esc(e.concepto)+' <span class="sub">'+fCorta(e.fecha)+'</span></span><span class="tag t-'+esc(e.tipo)+'">'+esc(e.tipo)+'</span><span class="m">'+plata(e.monto)+'</span><button class="x" data-quitar="'+esc(e.clave)+'" title="Quitar"><i class="ti ti-x"></i></button></div>';
+      }
+    }
+    if (q.estado==="actual") h+='<div class="it"><i class="ti ti-basket" style="color:#22703f"></i><span class="c">Comida, quedan '+q.diasRest+' días</span><span class="tag t-Comida">Comida</span><span class="m">'+plata(q.reserva)+'</span></div>';
+    if (q.estado==="futura") h+='<div class="it"><i class="ti ti-basket" style="color:#22703f"></i><span class="c">Comida, '+q.dias+' días</span><span class="tag t-Comida">Comida</span><span class="m">'+plata(q.presupuesto)+'</span></div>';
+    if (q.guardar>0) h+='<div class="it guardar"><i class="ti ti-lock"></i><span class="c">Guardar para el cobro del '+fCorta(q.sig.inicio)+'</span><span class="m"><b>'+plata(q.guardar)+'</b></span></div>';
+  }
+  if (q.estado==="cerrada") h+='<div class="pie"><span>Cerró el '+fCorta(q.fin)+' con</span><b>'+plata(q.saldoFin)+'</b></div>';
+  else if (!abierta && q.falta) h+='<div class="pie"><span>Falta cargar: '+esc(q.cuentas.filter(e=>e.falta).map(e=>e.concepto).join(", "))+'</span><b>'+plata(q.saldoFin)+'</b></div>';
+  else h+='<div class="pie"><span>Llegás al '+fCorta(q.fin)+' con</span><b>'+plata(q.saldoFin)+'</b></div>';
+  return h+'</div>';
+}
+
+/* ===== Ficha (interpretación, corrección, edición) ===== */
+let F=null; // {accion, d:{concepto,tipo,monto,fecha,mes,medio,nota,pagado,adelante}, texto, editando, ev, conceptoIA}
+function buscarFijo(concepto){ const n=norm(concepto); return D.fijos.find(f=>norm(f.concepto)===n)||null; }
+function cobroDe(fecha){ if (!R) return null; const q=R.Q.find(q=>fecha>=q.inicio&&fecha<=q.fin); return q?titQ(q):null; }
+function evDe(concepto, mes){ return R? R.ev.find(e=>norm(e.concepto)===norm(concepto)&&e.mes===mes&&!e.gasto):null; }
+
+function renderFicha(){
+  const box=$("ficha"); if (!F){ box.innerHTML=""; return; }
+  const d=F.d, ed=F.editando;
+  const tag='<span class="tag t-'+esc(d.tipo)+'">'+esc(d.tipo)+'</span>';
+  let titulo = F.accion==="saldo"?"Saldo de hoy": F.accion==="pagado"?"Marcar pagado": esc(d.concepto||"Sin concepto");
+  let filas="";
+  const campo=(lab,html)=>{ filas+='<tr><td>'+lab+'</td><td>'+html+'</td></tr>'; };
+  const inp=(id,val,tipo)=>'<input id="'+id+'" type="'+(tipo||"text")+'" value="'+esc(val??"")+'"'+(tipo==="text"||!tipo?'':'')+'>';
+  if (ed){
+    if (F.accion!=="saldo"){
+      campo("Concepto", inp("fConc",d.concepto));
+      campo("Tipo", '<select id="fTipo">'+TIPOS.map(t=>'<option'+(t===d.tipo?" selected":"")+'>'+t+'</option>').join("")+'</select>');
+    }
+    campo(F.accion==="saldo"?"Tenés hoy":"Monto", '<input id="fMonto" inputmode="decimal" value="'+(d.monto===null||d.monto===undefined?"":fmt2.format(d.monto))+'">');
+    if (F.accion!=="saldo") campo(F.accion==="gasto"?"Fecha":"Vence", inp("fFecha",d.fecha,"date"));
+    if (F.accion!=="saldo") campo("Nota", inp("fNota",d.nota));
+    if (F.accion==="vencimiento"||F.accion==="editar") campo("Pagado", '<span class="chk"><input id="fPag" type="checkbox"'+(d.pagado?" checked":"")+'></span>');
+  } else {
+    if (F.accion==="saldo"){ campo("Tenés hoy", plata(d.monto)); campo("Fecha", fLarga(d.fecha)); }
+    else if (F.accion==="gasto"){
+      campo("Fecha", d.fecha===R.hoy?"Hoy, "+fCorta(d.fecha):fCorta(d.fecha)); campo("Monto", plata(d.monto)); campo("Pago", esc(d.medio||"Mercado Pago"));
+      if (d.tipo==="Comida" && R.qa && d.fecha===R.hoy){ const quedan=Math.max(0,R.reserva-(d.monto||0)); campo("Comida hasta el "+fCorta(R.qa.fin), '<span style="color:var(--vtx)">Quedan '+plata(quedan)+' de '+plata(R.reserva)+'</span>'); }
+      else campo("Libre hasta el cobro", 'Quedan '+plata(R.libre-(d.monto||0)));
+      if (d.nota) campo("Nota", esc(d.nota));
+    } else {
+      const e=evDe(d.concepto,d.mes);
+      campo("Mes", mesTxt(d.mes));
+      let mt=d.monto===null?'<span class="am">Sin monto</span>':plata(d.monto);
+      if (e && e.monto!==null && d.monto!==null && Math.round(e.monto)!==Math.round(d.monto) && F.accion!=="editar") mt+=' <span class="sub am">(antes '+plata(e.monto)+')</span>';
+      campo("Monto", mt);
+      campo("Vence", fLarga(d.fecha));
+      const c=cobroDe(d.fecha); if (c) campo("Se paga con", c);
+      if (F.accion==="pagado"||d.pagado) campo("Estado", '<span style="color:var(--vtx)">Pagado</span>');
+      if (d.nota) campo("Nota", esc(d.nota));
+      const f=buscarFijo(d.concepto);
+      if (f && F.accion==="vencimiento" && d.monto!==null && f.regla!=="variable" && f.regla!=="terapias" && Math.round(f.monto||0)!==Math.round(d.monto))
+        campo("Desde este mes en adelante", '<span class="chk"><input id="fAdel" type="checkbox"'+(d.adelante?" checked":"")+'></span>');
+    }
+  }
+  let acc;
+  if (ed) acc='<div class="acc"><button class="btn" data-f="guardar">Guardar</button><button class="btn sec" data-f="cancelar">Cancelar</button></div>';
+  else if (F.accion==="editar") acc='<div class="acc tres"><button class="btn" data-f="guardar">Guardar</button><button class="btn sec" data-f="corregir">Corregir</button><button class="btn peligro" data-f="quitar">Quitar</button></div>';
+  else acc='<div class="acc"><button class="btn" data-f="guardar">Guardar</button><button class="btn sec" data-f="corregir">Corregir</button></div>';
+  box.innerHTML='<div class="ficha"><div class="cab"><span class="n">'+titulo+'</span>'+(F.accion==="saldo"?"":tag)+'</div><table>'+filas+'</table>'+acc+'</div>';
+  if (F.accion==="editar" && !ed) box.querySelector(".acc").insertAdjacentHTML("afterend",'<div style="padding:0 12px 10px;text-align:right"><button class="btn sec" data-f="cerrar" style="padding:5px 10px;font-size:13px">Cerrar</button></div>');
+  if (F.accion!=="editar" && !ed) box.querySelector(".acc").insertAdjacentHTML("afterend",'<div style="padding:0 12px 10px;text-align:right"><button class="btn sec" data-f="cerrar" style="padding:5px 10px;font-size:13px">Descartar</button></div>');
+}
+function leerCampos(){
+  const d=F.d;
+  if ($("fConc")) d.concepto=$("fConc").value.trim();
+  if ($("fTipo")) d.tipo=$("fTipo").value;
+  if ($("fMonto")) d.monto=num($("fMonto").value);
+  if ($("fFecha")&&$("fFecha").value){ d.fecha=$("fFecha").value; d.mes=d.fecha.slice(0,7); }
+  if ($("fNota")) d.nota=$("fNota").value.trim();
+  if ($("fPag")) d.pagado=$("fPag").checked;
+  if ($("fAdel")) d.adelante=$("fAdel").checked;
+}
+
+/* ===== Escrituras ===== */
+function nuevoId(){ return "M"+Date.now().toString(36).toUpperCase(); }
+function filaMov(m){ return [m.id, m.fecha||"", m.concepto, m.tipo, m.monto===null||m.monto===undefined?"":m.monto, m.mes?"'"+m.mes:"", m.pagado?"SI":"", m.medio||"", m.nota||"", "'"+(m.creado||ahoraTxt()), m.anulado?"SI":""]; }
+async function guardarAjuste(concepto, tipo, mes, cambios){
+  const existente=D.mov.filter(m=>norm(m.concepto)===norm(concepto)&&m.mes===mes&&m.tipo!=="Comida"&&m.tipo!=="Gasto"&&m.tipo!=="Saldo").pop();
+  if (existente){
+    const m=Object.assign({},existente,cambios,{creado:ahoraTxt()});
+    await api.actualizar("Movimientos", existente.fila, filaMov(m));
+  } else {
+    const m=Object.assign({id:nuevoId(), concepto, tipo, mes, fecha:"", monto:null, pagado:false, medio:"", nota:"", anulado:false, creado:ahoraTxt()}, cambios);
+    await api.agregar("Movimientos", filaMov(m));
+  }
+}
+async function conAviso(txt, fn){
+  aviso(txt);
+  try { await fn(); await leerTodo(); render(); aviso("Guardado",1500); }
+  catch(e){ aviso(e.message||String(e),5000,true); }
+}
+async function guardarFicha(){
+  if (F.editando) leerCampos();
+  const d=F.d;
+  if (F.accion!=="saldo" && !d.concepto){ aviso("Falta el concepto",2500,true); return; }
+  if ((F.accion==="gasto"||F.accion==="saldo"||F.accion==="ingreso") && d.monto===null){ aviso("Falta el monto",2500,true); return; }
+  if (!d.fecha){ aviso("Falta la fecha",2500,true); return; }
+  const accion=F.accion, texto=F.texto, conceptoIA=F.conceptoIA, ev=F.ev;
+  await conAviso("Guardando en el Excel…", async ()=>{
+    if (accion==="saldo"){
+      await api.agregar("Movimientos", filaMov({id:nuevoId(), fecha:d.fecha, concepto:"Saldo informado", tipo:"Saldo", monto:d.monto, mes:d.fecha.slice(0,7), pagado:true}));
+    } else if (accion==="gasto"||accion==="ingreso"){
+      await api.agregar("Movimientos", filaMov({id:nuevoId(), fecha:d.fecha, concepto:d.concepto, tipo:accion==="ingreso"?"Cobro":d.tipo, monto:d.monto, mes:d.fecha.slice(0,7), pagado:true, medio:accion==="gasto"?(d.medio||"Mercado Pago"):"", nota:d.nota}));
+    } else if (ev && ev.mov && !ev.fijo){
+      const m=Object.assign({},ev.mov,{fecha:d.fecha, concepto:d.concepto, tipo:d.tipo, monto:d.monto, mes:d.mes, pagado:!!d.pagado, nota:d.nota, creado:ahoraTxt()});
+      await api.actualizar("Movimientos", ev.mov.fila, filaMov(m));
+    } else {
+      const mesOrig = ev? ev.mes : d.mes;
+      const f=buscarFijo(d.concepto);
+      const montoGuardar = (ev && ev.fijo && !ev.mov && d.monto!==null && Math.round(d.monto)===Math.round(ev.monto??-1) && ev.fijo.regla!=="variable") ? null : d.monto;
+      await guardarAjuste(d.concepto, f?f.tipo:d.tipo, f?d.mes:mesOrig, {fecha:d.fecha, monto:montoGuardar, pagado:!!d.pagado, nota:d.nota, tipo:f?f.tipo:d.tipo});
+      if (d.adelante && f && d.monto!==null && f.regla!=="variable" && f.regla!=="terapias"){
+        const previos=R.ev.filter(e=>e.fijo===f && e.mes<d.mes && (!e.mov || e.mov.monto===null));
+        for (const e of previos){ await leerTodo(); await guardarAjuste(e.concepto, e.tipo, e.mes, {fecha:e.fecha, monto:e.monto, pagado:e.pagado}); }
+        await api.celda("Fijos","C"+f.fila,d.monto);
+      }
+    }
+    if (texto && conceptoIA!==undefined && d.concepto && norm(conceptoIA)!==norm(d.concepto) && accion!=="saldo")
+      await api.agregar("Alias",[texto.slice(0,80), d.concepto]);
+    F=null; renderFicha(); $("inCarga").value="";
+  });
+}
+async function quitar(ev){
+  await conAviso("Guardando en el Excel…", async ()=>{
+    if (ev.mov && !ev.fijo){ const m=Object.assign({},ev.mov,{anulado:true}); await api.actualizar("Movimientos", ev.mov.fila, filaMov(m)); }
+    else await guardarAjuste(ev.concepto, ev.tipo, ev.mes, {fecha:ev.fecha, anulado:true});
+    F=null; renderFicha();
+  });
+}
+async function alternarPagado(ev){
+  await conAviso("Guardando en el Excel…", async ()=>{
+    if (ev.mov && !ev.fijo){ const m=Object.assign({},ev.mov,{pagado:!ev.pagado}); await api.actualizar("Movimientos", ev.mov.fila, filaMov(m)); }
+    else await guardarAjuste(ev.concepto, ev.tipo, ev.mes, {fecha:ev.fecha, pagado:!ev.pagado, monto: ev.mov? ev.mov.monto : null});
+  });
+}
+
+/* ===== Interpretación con Gemini ===== */
+function promptGemini(texto){
+  const hoy=R.hoy;
+  const conceptos=D.fijos.map(f=>"- "+f.concepto+" | "+f.tipo+" | vence el día "+f.dia+(f.alias?" | también: "+f.alias:"")).join("\n");
+  const sueltos=[...new Set(D.mov.filter(m=>m.tipo!=="Saldo").slice(-40).map(m=>m.concepto+" | "+m.tipo))].map(s=>"- "+s).join("\n");
+  const al=D.alias.slice(-60).map(a=>"- «"+a.palabra+"» → "+a.concepto).join("\n");
+  return `Interpretás lo que una persona escribe en su app de cuentas personales (Argentina, montos en pesos).
+Hoy es ${fLarga(hoy)} (${hoy}).
+
+Conceptos fijos (concepto | tipo | día de vencimiento):
+${conceptos}
+
+Otros conceptos usados:
+${sueltos||"- (ninguno)"}
+
+Frases ya corregidas por la persona:
+${al||"- (ninguna)"}
+
+Devolvé solo un JSON con estas claves:
+- accion: "vencimiento" (un pago a vencer, o el monto o la fecha de un concepto), "gasto" (algo que ya gastó en el día a día), "pagado" (avisa que ya pagó un vencimiento), "saldo" (dice cuánta plata tiene ahora), "ingreso" (cobró algo extra fuera del sueldo).
+- concepto: si corresponde a un concepto de las listas, escribilo exactamente igual; si no, un nombre corto con mayúscula inicial.
+- tipo: uno de Fijo, Servicio, Tarjeta, Crédito, Comida, Gasto, Cobro. Súper, supermercado, verdulería, carnicería, panadería, almacén, fiambrería, comida → Comida. Otros gastos del día → Gasto.
+- monto: número en pesos o null. "66mil" = 66000; "1,2 millones" = 1200000; "66.955" = 66955; "66955,50" = 66955.5.
+- fecha: YYYY-MM-DD. En gasto, saldo e ingreso, hoy salvo que diga otra fecha. En vencimiento y pagado, la fecha que diga; si no dice, el día de vencimiento del concepto en el próximo mes que corresponda. Fechas sin año: la más cercana a hoy.
+- medio: en gastos, "Mercado Pago" salvo que diga otro (efectivo, débito, Visa). En lo demás "".
+- nota: texto corto con algo útil que haya dicho y no entre en lo anterior, o "".
+
+Texto: «${texto}»`;
+}
+async function interpretar(texto){
+  if (DEMO) return interpretarLocal(texto);
+  const clave=String(cfgV("GeminiKey","")).trim(); const modelo=String(cfgV("Modelo","gemini-2.5-flash")).trim();
+  const cuerpo={contents:[{role:"user",parts:[{text:promptGemini(texto)}]}], generationConfig:{temperature:0,responseMimeType:"application/json",thinkingConfig:{thinkingBudget:0}}};
+  const r=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(modelo)+":generateContent",{method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":clave},body:JSON.stringify(cuerpo)});
+  if (!r.ok){ let m=""; try{ m=(await r.json()).error.message; }catch(e){} throw new Error("Gemini no respondió ("+r.status+") "+m); }
+  const j=await r.json(); const t=j.candidates?.[0]?.content?.parts?.map(p=>p.text||"").join("")||"{}";
+  return JSON.parse(t.replace(/^```json|```$/g,"").trim());
+}
+function interpretarLocal(t){ // solo para el modo demo
+  const n=norm(t); let monto=null; const mm=n.match(/(\d+(?:[.,]\d+)?)\s*(mil|k|millon|millones)?/);
+  if (mm){ monto=parseFloat(mm[1].replace(",",".")); if (/mil|k/.test(mm[2]||"")) monto*=1000; if (/millon/.test(mm[2]||"")) monto*=1e6; }
+  let fecha=R.hoy; const fm=n.match(/(\d{1,2})\/(\d{1,2})/); if (fm){ let y=+R.hoy.slice(0,4); let f=y+"-"+pad(fm[2])+"-"+pad(fm[1]); if (diffDays(R.hoy,f)<-60) f=(y+1)+"-"+pad(fm[2])+"-"+pad(fm[1]); fecha=f; }
+  if (/^tengo/.test(n)) return {accion:"saldo",concepto:"",tipo:"Saldo",monto,fecha:R.hoy,medio:"",nota:""};
+  const f=D.fijos.find(f=>n.includes(norm(f.concepto).split(" ")[0])||f.alias.split(",").some(a=>a.trim()&&n.includes(norm(a))));
+  if (f) return {accion:/pague/.test(n)?"pagado":"vencimiento",concepto:f.concepto,tipo:f.tipo,monto,fecha,medio:"",nota:""};
+  const comida=/super|verdul|carnic|panad|almacen|comida/.test(n);
+  const palabra=t.trim().split(/\s+/)[0]; return {accion:"gasto",concepto:palabra[0].toUpperCase()+palabra.slice(1),tipo:comida?"Comida":"Gasto",monto,fecha:R.hoy,medio:"Mercado Pago",nota:""};
+}
+async function cargar(){
+  const texto=$("inCarga").value.trim(); if (!texto) return;
+  if (!DEMO && !String(cfgV("GeminiKey","")).trim()){ $("sKey").hidden=false; aviso("Falta la clave de Gemini",3000,true); return; }
+  aviso("Interpretando…");
+  try{
+    const r=await interpretar(texto);
+    const accion=["vencimiento","gasto","pagado","saldo","ingreso"].includes(r.accion)?r.accion:"gasto";
+    let fecha=parseFecha(r.fecha)||R.hoy;
+    let tipo=TIPOS.includes(r.tipo)?r.tipo:(accion==="gasto"?"Gasto":"Fijo");
+    const f=buscarFijo(r.concepto||""); if (f) tipo=f.tipo;
+    let monto=r.monto===null||r.monto===undefined||r.monto===""?null:Number(r.monto);
+    const d={concepto:r.concepto||"", tipo, monto, fecha, mes:fecha.slice(0,7), medio:r.medio||"", nota:r.nota||"", pagado:false, adelante:true};
+    let ev=null;
+    if (accion==="pagado"||accion==="vencimiento"){
+      ev=evDe(d.concepto,d.mes);
+      if (accion==="pagado"){ d.pagado=true; if (ev){ if (d.monto===null) d.monto=ev.monto; if (!r.fecha) d.fecha=ev.fecha; } }
+      else if (ev){ d.pagado=ev.pagado; if (d.monto===null) d.monto=ev.monto; }
+    }
+    if (accion==="ingreso") d.tipo="Cobro";
+    F={accion:accion==="pagado"?"vencimiento":accion, d, texto, conceptoIA:d.concepto, ev, editando:false};
+    if (accion==="pagado") F.accion="pagado";
+    if (accion==="saldo") d.fecha=R.hoy;
+    avisoFin(); renderFicha();
+    $("ficha").scrollIntoView({behavior:"smooth",block:"nearest"});
+  }catch(e){ aviso(e.message||String(e),5000,true); }
+}
+function abrirEvento(clave){
+  const e=R.ev.find(x=>x.clave===clave); if (!e) return;
+  F={accion:"editar", d:{concepto:e.concepto, tipo:e.tipo, monto:e.monto, fecha:e.fecha, mes:e.mes, medio:e.medio||"", nota:e.nota||"", pagado:e.pagado}, ev:e, editando:false};
+  renderFicha(); $("ficha").scrollIntoView({behavior:"smooth",block:"nearest"});
+}
+
+/* ===== Eventos de pantalla ===== */
+document.addEventListener("click", async ev=>{
+  const t=ev.target.closest("[data-pag],[data-ev],[data-q],[data-gq],[data-quitar],[data-f]"); if (!t) return;
+  if (t.dataset.pag!==undefined){ ev.stopPropagation(); const e=R.ev.find(x=>x.clave===t.dataset.pag); if (e) alternarPagado(e); return; }
+  if (t.dataset.quitar!==undefined){ const e=R.ev.find(x=>x.clave===t.dataset.quitar); if (e && confirm("¿Quitar «"+e.concepto+" "+plata(e.monto)+"»?")) quitar(e); return; }
+  if (t.dataset.ev!==undefined){ abrirEvento(t.dataset.ev); return; }
+  if (t.dataset.gq!==undefined){ const k=t.dataset.gq; gastosAbiertos.has(k)?gastosAbiertos.delete(k):gastosAbiertos.add(k); render(); return; }
+  if (t.dataset.q!==undefined){ const k=t.dataset.q; const q=R.Q.find(x=>x.inicio===k);
+    const abierta=abiertas.has(k)||(q&&q.estado==="actual"&&!abiertas.has("x"+k));
+    if (q&&q.estado==="actual"){ abierta?abiertas.add("x"+k):abiertas.delete("x"+k); } else { abierta?abiertas.delete(k):abiertas.add(k); }
+    render(); return; }
+  if (t.dataset.f){
+    const a=t.dataset.f;
+    if (a==="guardar") guardarFicha();
+    else if (a==="corregir"){ F.editando=true; renderFicha(); }
+    else if (a==="cancelar"){ F.editando=false; renderFicha(); }
+    else if (a==="cerrar"){ F=null; renderFicha(); }
+    else if (a==="quitar"){ if (confirm("¿Quitar «"+F.ev.concepto+"» de "+mesTxt(F.ev.mes).toLowerCase()+"?")) quitar(F.ev); }
+  }
+});
+$("bCargar").onclick=cargar;
+$("inCarga").addEventListener("keydown",e=>{ if (e.key==="Enter") cargar(); });
+$("bAct").onclick=async()=>{ aviso("Actualizando…"); try{ await leerTodo(); render(); aviso("Actualizado",1200);}catch(e){ aviso(e.message,5000,true);} };
+$("bExcel").onclick=async()=>{ try{ const u=await api.urlExcel(); if (u) window.open(u,"_blank"); else aviso("Modo demo: sin Excel",2000); }catch(e){ aviso(e.message,5000,true);} };
+$("bKey").onclick=async()=>{ const k=$("inKey").value.trim(); if (!k) return; aviso("Guardando…");
+  try{ const c=D.cfg.GeminiKey; if (c) await api.celda("Config","B"+c.fila,k); else await api.agregar("Config",["GeminiKey",k]); await leerTodo(); $("sKey").hidden=true; aviso("Clave guardada",1500);}catch(e){ aviso(e.message,5000,true);} };
+$("bConf").onclick=()=>{ localStorage.setItem("fin_cli",$("cfgCli").value.trim()); localStorage.setItem("fin_ten",$("cfgTen").value.trim()); location.reload(); };
+$("bLogin").onclick=()=>msalApp.loginRedirect({scopes:SCOPES, prompt:"select_account"});
+(function dictado(){
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition; if (!SR) return;
+  $("bMic").hidden=false;
+  $("bMic").onclick=()=>{ const r=new SR(); r.lang="es-AR"; r.interimResults=false;
+    r.onresult=e=>{ $("inCarga").value=e.results[0][0].transcript; avisoFin(); };
+    r.onerror=()=>aviso("No se pudo dictar",2000,true); r.onend=()=>{ if ($("aviso").textContent==="Escuchando…") avisoFin(); };
+    aviso("Escuchando…"); r.start(); };
+})();
+
+/* ===== Arranque ===== */
+async function arrancar(){
+  try{
+    if (!DEMO){
+      const {cli,ten}=idsConf();
+      if (!cli||!ten){ $("sConf").hidden=false; return; }
+      await iniciarMsal();
+      if (!cuenta){ $("sLogin").hidden=false; return; }
+    }
+    aviso("Leyendo el Excel…");
+    await leerTodo();
+    $("sApp").hidden=false; render(); avisoFin();
+    if (!DEMO && !String(cfgV("GeminiKey","")).trim()) $("sKey").hidden=false;
+  }catch(e){ aviso(e.message||String(e),8000,true); }
+}
+let DEMO_DATOS=null;
+if (DEMO){
+  DEMO_DATOS={
+    Movimientos:[
+      ["M0001","2026-12-23","Tarjeta MP","Tarjeta",165622.93,"2026-12","","","Incluye la cuota 1 de 3","2026-12-10 16:50",""],
+      ["M0002","2026-12-31","Crédito MP 2","Crédito",740468.84,"2026-12","","","Último pago","2026-12-10 16:50",""],
+      ["M0003","2027-01-05","Visa Nación","Tarjeta",585000,"2027-01","","","Falta sumar USD 20 + impuestos","2026-12-10 16:50",""],
+      ["M0004","2027-01-06","Crédito MP 1","Crédito",793514.97,"2027-01","","","Último pago","2026-12-10 16:50",""]],
+    Fijos:[
+      ["Sueldo 1ª quincena","Cobro",1485000,5,"2026-12","","","","sueldo"],
+      ["Sueldo 2ª quincena","Cobro",1485000,20,"2026-12","","","","sueldo"],
+      ["Aguinaldo","Cobro",1485000,20,"2026-12","2026-12","","","aguinaldo"],
+      ["Alquiler","Fijo",900000,9,"2026-12","","","","alquiler"],
+      ["Manutención","Fijo",326700,9,"2026-12","","","","manutención, cuota alimentaria"],
+      ["Terapias y pileta","Fijo","",9,"2027-03","","terapias","1,2","terapista, fono, fonoaudióloga, psicóloga, psico, pileta"],
+      ["Prepaga","Fijo",66955,21,"2026-12","","","","prepaga, obra social"],
+      ["Seguro 206","Fijo",101558.12,29,"2026-12","","","","seguro, seguro del auto, el 206"],
+      ["Luz","Servicio",150000,20,"2027-01","","estimado","","luz"],
+      ["Gas","Servicio",60000,20,"2027-01","","estimado","","gas"],
+      ["Agua","Servicio",30000,20,"2027-01","","estimado","","agua"],
+      ["Internet + celular","Fijo",22834.68,4,"2027-01","","","","internet, celular, celu"],
+      ["Tarjeta MP (cuota)","Tarjeta",47962.8,23,"2027-01","2027-02","","","tarjeta mp, tarjeta de mercado pago"],
+      ["Visa Nación","Tarjeta","",5,"2027-01","","variable","","visa, visa nación, resumen visa"]],
+    Alias:[],
+    Config:[["Inicio","2026-12-10"],["ComidaDiaria",15000],["TerapiaMartes",24000],["TerapiaMiercoles",7500],["Pileta",45000],["Modelo","gemini-2.5-flash"],["GeminiKey",""]]
+  };
+  if (qsParams.get("saldo")) DEMO_DATOS.Movimientos.push(["MS","2026-12-10","Saldo informado","Saldo",+qsParams.get("saldo"),"2026-12","SI","","","2026-12-10 17:00",""]);
+}
+arrancar();
+</script>
+</body>
+</html>
