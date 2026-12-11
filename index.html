@@ -251,7 +251,7 @@ async function leerTodo(){
       monto:num(f[4]), mes:parseMes(f[5]), pagado:si(f[6]), medio:String(f[7]||""), nota:String(f[8]||""), creado:String(f[9]||"").replace(/^'/,""), anulado:si(f[10])}); });
   const fijos=[]; tf.filas.forEach((f,i)=>{ if (!String(f[0]||"").trim()) return;
     fijos.push({fila:tf.inicio+i, concepto:String(f[0]).trim(), tipo:String(f[1]||"Fijo").trim(), monto:num(f[2]), dia:+f[3]||1,
-      desde:parseMes(f[4]), hasta:parseMes(f[5]), regla:norm(f[6]), sin:String(f[7]||"").split(/[,; ]+/).filter(Boolean).map(Number), alias:String(f[8]||"")}); });
+      desde:parseMes(f[4]), hasta:parseMes(f[5]), regla:norm(f[6]), reglas:norm(f[6]).split(/[,; ]+/).filter(Boolean), sin:String(f[7]||"").split(/[,; ]+/).filter(Boolean).map(Number), alias:String(f[8]||"")}); });
   const alias=[]; ta.filas.forEach(f=>{ if (String(f[0]||"").trim()) alias.push({palabra:String(f[0]).trim(), concepto:String(f[1]||"").trim()}); });
   const cfg={}; tc.filas.forEach((f,i)=>{ if (String(f[0]||"").trim()) cfg[String(f[0]).trim()]={valor:f[1], fila:tc.inicio+i}; });
   D={mov,fijos,alias,cfg};
@@ -265,79 +265,130 @@ function montoTerapias(m){ return contarDia(m,2)*cfgN("TerapiaMartes",24000)+con
 function feriados(){ return String(cfgV("Feriados","")).split(/[\s,;]+/).map(parseFecha).filter(Boolean); }
 function habilAnterior(iso){ const fer=feriados(); let d=iso; for(let i=0;i<10;i++){ const w=toD(d).getUTCDay(); if (w===0||w===6||fer.includes(d)) d=addDays(d,-1); else break; } return d; }
 function inicioIso(){ return parseFecha(cfgV("Inicio","")) || hoyIso(); }
+function mesMas(m,n){ let [y,mm]=m.split("-").map(Number); mm+=n; while(mm>12){mm-=12;y++;} while(mm<1){mm+=12;y--;} return y+"-"+pad(mm); }
+function diaDe(m,d){ return m+"-"+pad(Math.min(d,diasMes(m))); }
+function tiene(f,r){ return f.reglas.includes(r); }
+function esVisaMedio(mv){ return /visa|tarjeta|credito/i.test(norm(mv.medio)); }
+function periodoAnterior(concepto){ return String(cfgV("PeriodoAnterior","")).split(/[,;]+/).map(norm).filter(Boolean).includes(norm(concepto)); }
+function comidaDia(iso){
+  let v=cfgN("ComidaDiaria",15000), f="";
+  for (const mv of D.mov){ if (mv.tipo==="ComidaDiaria" && !mv.anulado && mv.fecha && mv.fecha<=iso && mv.fecha>=f && mv.monto!==null){ v=mv.monto; f=mv.fecha; } }
+  return v;
+}
+function comidaEntre(a,b){ let s=0, d=a; while(d<=b){ s+=comidaDia(d); d=addDays(d,1); } return s; }
 
 function generar(hasta){
   const inicio=inicioIso(); const ev=[]; const porClave={};
   const meses=mesesEntre(inicio.slice(0,7), hasta.slice(0,7));
+  const visaFijo=D.fijos.find(f=>tiene(f,"variable") && /visa/i.test(f.concepto));
   for (const f of D.fijos){
+    if (f===visaFijo || tiene(f,"visa")) continue;
     for (const m of meses){
       if (f.desde && m<f.desde) continue;
       if (f.hasta && m>f.hasta) continue;
       if (f.sin.includes(+m.slice(5,7))) continue;
-      let fecha=m+"-"+pad(Math.min(f.dia,diasMes(m)));
+      let fecha=diaDe(m,f.dia);
       if (f.tipo==="Cobro") fecha=habilAnterior(fecha);
-      if (fecha<inicio||fecha>hasta) continue;
-      const variable=f.regla==="variable";
-      let monto=f.monto; if (f.regla==="terapias") monto=montoTerapias(m);
+      let monto=f.monto; if (tiene(f,"terapias")) monto=montoTerapias(m);
+      const variable=tiene(f,"variable");
       const e={clave:norm(f.concepto)+"|"+m, concepto:f.concepto, tipo:f.tipo, fecha, mes:m, monto:variable?null:monto,
-        estimado:f.regla==="estimado", falta:variable||monto===null, pagado:false, nota:"", fijo:f, mov:null, creado:""};
+        estimado:tiene(f,"estimado"), aconfirmar:tiene(f,"aconfirmar"), falta:variable||(monto===null&&!tiene(f,"manutencion")&&!tiene(f,"aguinaldo")),
+        pagado:false, nota:"", fijo:f, mov:null, creado:"", fechaMov:false, montoMov:false};
       ev.push(e); porClave[e.clave]=e;
     }
   }
-  const sueltos=[];
+  const sueltos=[], visaOv={}, cierres={}, anticipos=[];
   for (const mv of D.mov.slice().sort((a,b)=>a.fila-b.fila)){
-    if (mv.tipo==="Saldo"){ if(!mv.anulado && mv.fecha) sueltos.push({clave:"saldo|"+mv.id, concepto:"Saldo informado", tipo:"Saldo", fecha:mv.fecha, mes:mv.fecha.slice(0,7), monto:mv.monto, mov:mv, creado:mv.creado}); continue; }
-    const mes=mv.mes||(mv.fecha?mv.fecha.slice(0,7):""); const clave=norm(mv.concepto)+"|"+mes;
-    const e=porClave[clave];
+    if (mv.tipo==="ComidaDiaria") continue;
+    if (mv.tipo==="Cierre Visa"){ if (!mv.anulado && mv.fecha) cierres[mv.mes||mesMas(mv.fecha.slice(0,7),1)]=mv; continue; }
+    if (mv.tipo==="Saldo"){ if(!mv.anulado && mv.fecha) sueltos.push({clave:"saldo|"+mv.id+"|"+mv.fila, concepto:"Saldo informado", tipo:"Saldo", fecha:mv.fecha, mes:mv.fecha.slice(0,7), monto:mv.monto, mov:mv, creado:mv.creado}); continue; }
+    const mes=mv.mes||(mv.fecha?mv.fecha.slice(0,7):""); const nc=norm(mv.concepto);
+    if (visaFijo && nc===norm(visaFijo.concepto) && mv.tipo!=="Comida" && mv.tipo!=="Gasto"){ visaOv[mes]=mv; continue; }
+    if (mv.tipo==="Anticipo"){ if (!mv.anulado && mv.fecha){ anticipos.push(mv); sueltos.push({clave:"mov|"+mv.id+"|"+mv.fila, concepto:mv.concepto||"Anticipo de sueldo", tipo:"Cobro", fecha:mv.fecha, mes, monto:mv.monto, mov:mv, fijo:null, creado:mv.creado, nota:mv.nota, anticipo:true}); } continue; }
+    const e=porClave[nc+"|"+mes];
     if (e && mv.tipo!=="Comida" && mv.tipo!=="Gasto"){
       if (mv.anulado){ e.anulado=true; e.mov=mv; continue; }
       e.anulado=false;
-      if (mv.fecha) e.fecha=mv.fecha;
-      if (mv.monto!==null){ e.monto=mv.monto; e.falta=false; e.estimado=false; }
+      if (mv.fecha){ e.fecha=mv.fecha; e.fechaMov=true; }
+      if (mv.monto!==null){ e.monto=mv.monto; e.falta=false; e.estimado=false; e.aconfirmar=false; e.montoMov=true; }
       e.pagado=mv.pagado; e.nota=mv.nota; e.mov=mv; e.creado=mv.creado;
     } else {
       if (mv.anulado||!mv.fecha) continue;
+      const gasto=mv.tipo==="Comida"||mv.tipo==="Gasto";
       sueltos.push({clave:"mov|"+mv.id+"|"+mv.fila, concepto:mv.concepto, tipo:mv.tipo||"Gasto", fecha:mv.fecha, mes, monto:mv.monto,
         falta:mv.monto===null, pagado:mv.pagado, nota:mv.nota, medio:mv.medio, mov:mv, fijo:null, creado:mv.creado,
-        gasto:mv.tipo==="Comida"||mv.tipo==="Gasto"});
+        gasto, enVisa: gasto && esVisaMedio(mv)});
     }
   }
-  return ev.filter(e=>!e.anulado).concat(sueltos.filter(e=>e.fecha>=inicio&&e.fecha<=hasta));
+  let todos=ev.filter(e=>!e.anulado);
+  const sueldos=()=>todos.filter(e=>e.tipo==="Cobro"&&e.fijo&&/^sueldo/i.test(e.concepto)).sort((a,b)=>a.fecha<b.fecha?-1:1);
+  // pago al día siguiente del cobro del 5
+  for (const e of todos){ if (e.fijo && tiene(e.fijo,"trascobro") && !e.fechaMov){
+    const s=sueldos().find(s=>s.mes===e.mes && /1/.test(s.concepto)) || sueldos().find(s=>s.mes===e.mes);
+    if (s) e.fecha=addDays(s.fecha,1); } }
+  // aguinaldo = la quincena anterior; manutención = sueldo del mes x 0,55 x 0,2
+  for (const e of todos){
+    if (e.fijo && tiene(e.fijo,"aguinaldo") && !e.montoMov){ const s=sueldos().filter(s=>s.fecha<=e.fecha).pop(); e.monto=s?s.monto:null; }
+    if (e.fijo && tiene(e.fijo,"manutencion") && !e.montoMov){ const ss=sueldos().filter(s=>s.mes===e.mes); e.monto=ss.length? Math.round(ss.reduce((a,s)=>a+(s.monto||0),0)*0.55*0.2*100)/100 : null; }
+  }
+  // anticipos: se descuentan del próximo sueldo
+  for (const a of anticipos){ const s=sueldos().find(s=>s.fecha>a.fecha); if (s){ s.monto=(s.monto||0)-(a.monto||0); s.nota=(s.nota?s.nota+" · ":"")+"menos anticipo "+plata(a.monto); } }
+  // Visa: un resumen por mes, con cuotas + consumos entre cierres
+  if (visaFijo){
+    const diaCierre=cfgN("VisaCierreDia",23);
+    const cierreDe=m=> cierres[m]? cierres[m].fecha : diaDe(mesMas(m,-1),diaCierre);
+    const cuotasFijas=D.fijos.filter(f=>tiene(f,"visa"));
+    const gastosVisa=sueltos.filter(e=>e.enVisa);
+    for (const m of meses.concat([mesMas(meses[meses.length-1],1)])){
+      if (visaFijo.desde && m<visaFijo.desde) continue;
+      const ov=visaOv[m]; if (ov && ov.anulado) continue;
+      const vence=(ov&&ov.fecha)||diaDe(m,visaFijo.dia);
+      const pago=addDays(vence,-2);
+      if (pago<inicio||pago>hasta) continue;
+      const cierre=cierreDe(m), cierreAnt=cierreDe(mesMas(m,-1));
+      const cuotas=cuotasFijas.filter(f=>(!f.desde||m>=f.desde)&&(!f.hasta||m<=f.hasta)).map(f=>({concepto:f.concepto, monto:f.monto||0, estimado:tiene(f,"estimado")}));
+      const consumos=gastosVisa.filter(g=>g.fecha>cierreAnt && g.fecha<=cierre);
+      consumos.forEach(g=>{ g.resumen=m; g.venceVisa=vence; });
+      const est=cuotas.reduce((s,c)=>s+c.monto,0)+consumos.reduce((s,g)=>s+(g.monto||0),0);
+      const real=ov && ov.monto!==null;
+      todos.push({clave:norm(visaFijo.concepto)+"|"+m, concepto:visaFijo.concepto, tipo:"Tarjeta", fecha:pago, vence, cierre, cierreAnt, mes:m,
+        monto: real? ov.monto : est, estimado:!real, falta:false, pagado:ov?ov.pagado:false, nota:ov?ov.nota:"", fijo:visaFijo, mov:ov||null,
+        creado:ov?ov.creado:"", visa:true, detalle:{cuotas, consumos}});
+    }
+  }
+  return todos.concat(sueltos.filter(e=>e.fecha>=inicio&&e.fecha<=hasta));
 }
 function fase(e){ if (e.tipo==="Cobro") return 0; if (e.gasto||e.tipo==="Saldo") return 2; return e.pagado?1:3; }
 function ordenar(ev){ return ev.slice().sort((a,b)=> a.fecha<b.fecha?-1:a.fecha>b.fecha?1: fase(a)-fase(b) || (fase(a)===2? String(a.creado).localeCompare(String(b.creado)):0)); }
-function aplicar(bal,e){ if (e.tipo==="Saldo") return e.monto??bal; const m=e.monto||0; return e.tipo==="Cobro"?bal+m:bal-m; }
+function aplicar(bal,e){ if (e.tipo==="Saldo") return e.monto??bal; if (e.enVisa) return bal; const m=e.monto||0; return e.tipo==="Cobro"?bal+m:bal-m; }
 function esCuenta(e){ return !e.gasto && e.tipo!=="Cobro" && e.tipo!=="Saldo"; }
 
 function calcular(){
   const hoy=hoyIso(); const inicio=inicioIso();
   const hasta=addDays(hoy>inicio?hoy:inicio, 125);
   const ev=ordenar(generar(hasta));
-  const comida=cfgN("ComidaDiaria",15000);
-  const cobros=[...new Set(ev.filter(e=>e.tipo==="Cobro"&&e.fijo).map(e=>e.fecha))].sort();
+  const cobros=[...new Set(ev.filter(e=>e.tipo==="Cobro"&&e.fijo&&/^sueldo/i.test(e.concepto)).map(e=>e.fecha))].sort();
   const bordes=[inicio, ...cobros.filter(d=>d>inicio)];
   const Q=bordes.map((s,i)=>({inicio:s, fin: i+1<bordes.length? addDays(bordes[i+1],-1) : hasta, esCobro:cobros.includes(s)})).filter(q=>q.fin>=q.inicio);
   Q.pop();
   for (const q of Q){
     q.ev=ev.filter(e=>e.fecha>=q.inicio&&e.fecha<=q.fin);
     q.dias=diffDays(q.inicio,q.fin)+1;
-    q.presupuesto=q.dias*comida;
+    q.presupuesto=comidaEntre(q.inicio,q.fin);
     q.cobro=q.ev.filter(e=>e.tipo==="Cobro").reduce((s,e)=>s+(e.monto||0),0);
     q.cuentas=q.ev.filter(esCuenta);
     q.gastos=q.ev.filter(e=>e.gasto);
     q.falta=q.cuentas.some(e=>e.falta);
     q.estado = q.fin<hoy ? "cerrada" : (q.inicio<=hoy ? "actual" : "futura");
   }
-  // saldo real hasta hoy
   let bal=0; for (const e of ev){ if (e.fecha>hoy) break; bal=aplicar(bal,e); }
   const balHoy=bal;
   const haySaldo=ev.some(e=>e.tipo==="Saldo"&&e.fecha<=hoy);
   const qi=Q.findIndex(q=>q.estado==="actual");
   const qa=Q[qi];
   let reserva=0, diasRest=0, comidaHoy=0;
-  if (qa){ diasRest=diffDays(hoy,qa.fin)+1; comidaHoy=ev.filter(e=>e.fecha===hoy&&e.tipo==="Comida").reduce((s,e)=>s+(e.monto||0),0);
-    reserva=Math.max(0, diasRest*comida-comidaHoy); qa.reserva=reserva; qa.diasRest=diasRest; qa.comidaGastada=q_comida(qa); }
-  // proyección
+  if (qa){ diasRest=diffDays(hoy,qa.fin)+1; comidaHoy=ev.filter(e=>e.fecha===hoy&&e.tipo==="Comida"&&!e.enVisa).reduce((s,e)=>s+(e.monto||0),0);
+    reserva=Math.max(0, comidaEntre(hoy,qa.fin)-comidaHoy); qa.reserva=reserva; qa.diasRest=diasRest; }
   const horizonte = Q[qi+1]? Q[qi+1].fin : (qa?qa.fin:hoy);
   let p=balHoy-reserva, minimo=p;
   for (const q of Q){
@@ -357,7 +408,6 @@ function calcular(){
   const proxCobro=cobros.find(d=>d>hoy);
   const montoProx=proxCobro? ev.filter(e=>e.tipo==="Cobro"&&e.fecha===proxCobro).reduce((s,e)=>s+(e.monto||0),0):0;
   return {hoy, Q, balHoy, haySaldo, reserva, diasRest, libre:minimo, proxCobro, montoProx, qa, ev};
-  function q_comida(q){ return q.ev.filter(e=>e.tipo==="Comida"&&e.fecha<=hoy).reduce((s,e)=>s+(e.monto||0),0); }
 }
 
 /* ===== Pantalla ===== */
@@ -371,7 +421,7 @@ function render(){
   $("sCob").textContent=R.proxCobro?plata(R.montoProx):"";
   $("vLibre").textContent=plata(R.libre);
   $("boxLibre").classList.toggle("rojo", R.libre<0);
-  const cd=cfgN("ComidaDiaria",15000), gh=R.diasRest*cd-R.reserva;
+  const cd=comidaDia(R.hoy), gh=(R.qa?comidaEntre(R.hoy,R.qa.fin):0)-R.reserva;
   $("sLibre").textContent=R.diasRest?("Comida reservada "+plata(R.reserva)+" ("+fmt0.format(cd)+" × "+R.diasRest+" días"+(gh>0?" − "+fmt0.format(gh)+" gastado hoy":"")+")"):"";
   const abiertasHtml=[], cerradasHtml=[];
   const cerr=R.Q.filter(q=>q.estado==="cerrada").slice(-3).reverse();
@@ -381,6 +431,16 @@ function render(){
   $("qsCerr").innerHTML=cerradasHtml.join("");
   $("titCerr").hidden=!cerradasHtml.length;
 }
+const MES3=["ene","feb","mar","abr","may","jun","jul","ago","sep","oct","nov","dic"];
+function subEv(e){
+  const p=[fCorta(e.fecha)];
+  if (e.visa){ p.push("vence "+fCorta(e.vence)); p.push(e.estimado?'<span class="am">estimado</span>':"resumen"); }
+  else if (e.tipo!=="Cobro" && e.mes){ const per=periodoAnterior(e.concepto)?mesMas(e.mes,-1):e.mes; p.push(MES3[+per.slice(5,7)-1]); }
+  if (!e.visa && e.estimado) p.push('<span class="am">estimado</span>');
+  if (e.aconfirmar) p.push('<span class="am">a confirmar</span>');
+  if (e.tipo==="Cobro" && e.nota) p.push(esc(e.nota));
+  return p.join(" · ");
+}
 function titQ(q){ return q.esCobro? "Cobro "+fCorta(q.inicio) : "Hasta el "+fCorta(q.fin); }
 function htmlQ(q,i){
   const k=q.inicio; const abierta = abiertas.has(k) || (q.estado==="actual" && !abiertas.has("x"+k));
@@ -389,21 +449,21 @@ function htmlQ(q,i){
   if (abierta){
     for (const e of q.ev.filter(e=>e.tipo==="Cobro")){
       h+='<div class="it click" data-ev="'+esc(e.clave)+'"><i class="ti ti-cash" style="color:var(--azul);width:22px;text-align:center"></i>'+
-        '<span class="c">'+esc(e.concepto)+' <span class="sub">'+fCorta(e.fecha)+'</span></span><span class="tag t-Cobro">Cobro</span><span class="m" style="color:var(--azul)">+'+plata(e.monto).replace("$","$")+'</span></div>';
+        '<span class="c">'+esc(e.concepto)+' <span class="sub">'+subEv(e)+'</span></span><span class="tag t-Cobro">Cobro</span><span class="m" style="color:var(--azul)">+'+plata(e.monto)+'</span></div>';
     }
     if (!q.cuentas.length && !q.gastos.length) h+='<div class="vacio">Sin vencimientos</div>';
     for (const e of q.cuentas){
       const cl="it click"+(e.pagado?" pag":"");
       const monto = e.falta? '<span class="am">'+(e.monto===null?"Falta":plata(e.monto))+'</span>' : plata(e.monto);
       h+='<div class="'+cl+'" data-ev="'+esc(e.clave)+'"><button class="ck" data-pag="'+esc(e.clave)+'" title="Pagado">'+(e.pagado?"✓":"")+'</button>'+
-        '<span class="c">'+esc(e.concepto)+' <span class="sub">'+fCorta(e.fecha)+(e.estimado?' · <span class="am">estimado</span>':"")+'</span></span>'+
+        '<span class="c">'+esc(e.concepto)+' <span class="sub">'+subEv(e)+'</span></span>'+
         '<span class="tag t-'+esc(e.tipo)+'">'+esc(e.tipo)+'</span><span class="m">'+monto+'</span></div>';
     }
     if (q.gastos.length){
-      const tot=q.gastos.reduce((s,e)=>s+(e.monto||0),0); const ga=gastosAbiertos.has(k);
-      h+='<div class="it click" data-gq="'+k+'"><i class="ti ti-receipt" style="color:var(--ttx)"></i><span class="c">Gastos del día ('+q.gastos.length+')</span><span class="m">'+plata(tot)+' <i class="ti ti-chevron-'+(ga?"up":"down")+'"></i></span></div>';
+      const tot=q.gastos.filter(e=>!e.enVisa).reduce((s,e)=>s+(e.monto||0),0), totV=q.gastos.filter(e=>e.enVisa).reduce((s,e)=>s+(e.monto||0),0); const ga=gastosAbiertos.has(k);
+      h+='<div class="it click" data-gq="'+k+'"><i class="ti ti-receipt" style="color:var(--ttx)"></i><span class="c">Gastos ('+q.gastos.length+')'+(totV?' <span class="sub">· con Visa '+plata(totV)+'</span>':'')+'</span><span class="m">'+plata(tot)+' '+(ga?'▴':'▾')+'</span></div>';
       if (ga) for (const e of q.gastos.slice().reverse()){
-        h+='<div class="it" style="padding-left:34px"><span class="c">'+esc(e.concepto)+' <span class="sub">'+fCorta(e.fecha)+'</span></span><span class="tag t-'+esc(e.tipo)+'">'+esc(e.tipo)+'</span><span class="m">'+plata(e.monto)+'</span><button class="x" data-quitar="'+esc(e.clave)+'" title="Quitar"><i class="ti ti-x"></i></button></div>';
+        h+='<div class="it" style="padding-left:34px"><span class="c">'+esc(e.concepto)+' <span class="sub">'+fCorta(e.fecha)+(e.enVisa&&e.venceVisa?' · a la Visa del '+fCorta(e.venceVisa):'')+'</span></span><span class="tag t-'+(e.enVisa?'Tarjeta':esc(e.tipo))+'">'+(e.enVisa?'Visa':esc(e.tipo))+'</span><span class="m">'+plata(e.monto)+'</span><button class="x" data-quitar="'+esc(e.clave)+'" title="Quitar">✕</button></div>';
       }
     }
     if (q.estado==="actual") h+='<div class="it"><i class="ti ti-basket" style="color:#22703f"></i><span class="c">Comida, quedan '+q.diasRest+' días</span><span class="tag t-Comida">Comida</span><span class="m">'+plata(q.reserva)+'</span></div>';
@@ -426,21 +486,40 @@ function renderFicha(){
   const box=$("ficha"); if (!F){ box.innerHTML=""; return; }
   const d=F.d, ed=F.editando;
   const tag='<span class="tag t-'+esc(d.tipo)+'">'+esc(d.tipo)+'</span>';
-  let titulo = F.accion==="saldo"?"Saldo de hoy": esc(d.concepto||"Sin concepto");
+  let titulo = F.accion==="saldo"?"Saldo de hoy": F.accion==="cierre"?"Cierre de la Visa": F.accion==="comida"?"Comida por día": esc(d.concepto||"Sin concepto");
+  const visaEv = (F.ev&&F.ev.visa)? F.ev : (/visa/i.test(d.concepto)&&R? R.ev.find(e=>e.visa&&e.mes===d.mes) : null);
   let filas="";
   const campo=(lab,html)=>{ filas+='<tr><td>'+lab+'</td><td>'+html+'</td></tr>'; };
   const inp=(id,val,tipo)=>'<input id="'+id+'" type="'+(tipo||"text")+'" value="'+esc(val??"")+'"'+(tipo==="text"||!tipo?'':'')+'>';
   if (ed){
-    if (F.accion!=="saldo"){
+    if (!["saldo","cierre","comida","anticipo"].includes(F.accion)){
       campo("Concepto", inp("fConc",d.concepto));
       campo("Tipo", '<select id="fTipo">'+TIPOS.map(t=>'<option'+(t===d.tipo?" selected":"")+'>'+t+'</option>').join("")+'</select>');
     }
-    campo(F.accion==="saldo"?"Tenés hoy":"Monto", '<input id="fMonto" inputmode="decimal" value="'+(d.monto===null||d.monto===undefined?"":fmt2.format(d.monto))+'">');
-    if (F.accion!=="saldo") campo(F.accion==="gasto"||F.accion==="ingreso"?"Fecha":(d.tipo==="Cobro"?"Fecha de cobro":"Vence"), inp("fFecha",d.fecha,"date"));
-    if (F.accion!=="saldo") campo("Nota", inp("fNota",d.nota));
+    campo(F.accion==="saldo"?"Tenés hoy":F.accion==="comida"?"Por día":"Monto", '<input id="fMonto" inputmode="decimal" value="'+(d.monto===null||d.monto===undefined?"":fmt2.format(d.monto))+'">');
+    if (F.accion!=="saldo") campo(F.accion==="cierre"?"Cierra":F.accion==="comida"?"Desde":F.accion==="gasto"||F.accion==="ingreso"||F.accion==="anticipo"?"Fecha":(d.tipo==="Cobro"?"Fecha de cobro":"Vence"), inp("fFecha",d.fecha,"date"));
+    if (F.accion==="gasto") campo("Pago", '<select id="fMedio">'+["Mercado Pago","Visa","Efectivo","Débito"].map(t=>'<option'+(norm(t)===norm(d.medio||"Mercado Pago")?" selected":"")+'>'+t+'</option>').join("")+'</select>');
+    if (!["saldo","cierre","comida"].includes(F.accion)) campo("Nota", inp("fNota",d.nota));
     if ((F.accion==="vencimiento"||F.accion==="editar") && d.tipo!=="Cobro") campo("Pagado", '<span class="chk"><input id="fPag" type="checkbox"'+(d.pagado?" checked":"")+'></span>');
   } else {
     if (F.accion==="saldo"){ campo("Tenés hoy", plata(d.monto)); campo("Fecha", fLarga(d.fecha)); }
+    else if (F.accion==="cierre"){ campo("Cierra", fLarga(d.fecha)); campo("Resumen", mesTxt(mesMas(d.fecha.slice(0,7),1))); campo("", '<span class="sub">Lo que compres con la tarjeta después de esta fecha va al resumen siguiente</span>'); }
+    else if (F.accion==="comida"){ campo("Por día", plata(d.monto)); campo("Desde", fLarga(d.fecha)); }
+    else if (F.accion==="anticipo"){
+      campo("Fecha", d.fecha===R.hoy?"Hoy, "+fCorta(d.fecha):fCorta(d.fecha)); campo("Monto", plata(d.monto));
+      const s=R.ev.filter(e=>e.tipo==="Cobro"&&e.fijo&&/^sueldo/i.test(e.concepto)&&e.fecha>d.fecha).sort((a,b)=>a.fecha<b.fecha?-1:1)[0];
+      if (s) campo("Se descuenta del cobro", fCorta(s.fecha)+" → "+plata((s.monto||0)-(d.monto||0)));
+    }
+    else if (visaEv && F.accion!=="gasto"){
+      const real=d.monto!==null && d.monto!==undefined;
+      campo("Resumen", mesTxt(visaEv.mes));
+      campo("Monto", real? plata(d.monto) : plata(visaEv.monto)+(visaEv.estimado?' <span class="sub am">estimado</span>':''));
+      const vence=d.fecha||visaEv.vence;
+      campo("Vence", fLarga(vence)); campo("Se paga el", fLarga(addDays(vence,-2))); campo("Cierra", fLarga(visaEv.cierre));
+      const cu=visaEv.detalle.cuotas.reduce((a,c)=>a+c.monto,0), co=visaEv.detalle.consumos.reduce((a,c)=>a+(c.monto||0),0);
+      campo("Incluye", 'Cuotas '+plata(cu)+' · consumos '+plata(co));
+      if (F.accion==="pagado"||d.pagado) campo("Estado", '<span style="color:var(--vtx)">Pagado</span>');
+    }
     else if (F.accion==="ingreso"){
       campo("Fecha", d.fecha===R.hoy?"Hoy, "+fCorta(d.fecha):fCorta(d.fecha)); campo("Monto", plata(d.monto));
       campo("Libre hasta el cobro", 'Pasa a '+plata(R.libre+(d.monto||0)));
@@ -448,7 +527,8 @@ function renderFicha(){
     }
     else if (F.accion==="gasto"){
       campo("Fecha", d.fecha===R.hoy?"Hoy, "+fCorta(d.fecha):fCorta(d.fecha)); campo("Monto", plata(d.monto)); campo("Pago", esc(d.medio||"Mercado Pago"));
-      if (d.tipo==="Comida" && R.qa && d.fecha===R.hoy){ const quedan=Math.max(0,R.reserva-(d.monto||0)); campo("Comida hasta el "+fCorta(R.qa.fin), '<span style="color:var(--vtx)">Quedan '+plata(quedan)+' de '+plata(R.reserva)+'</span>'); }
+      if (/visa|tarjeta|credito/i.test(norm(d.medio))){ const v=R.ev.find(e=>e.visa&&d.fecha>e.cierreAnt&&d.fecha<=e.cierre); campo("Va a la Visa", v?"vence "+fCorta(v.vence)+" (cierra "+fCorta(v.cierre)+")":"próximo resumen"); }
+      else if (d.tipo==="Comida" && R.qa && d.fecha===R.hoy){ const quedan=Math.max(0,R.reserva-(d.monto||0)); campo("Comida hasta el "+fCorta(R.qa.fin), '<span style="color:var(--vtx)">Quedan '+plata(quedan)+' de '+plata(R.reserva)+'</span>'); }
       else campo("Libre hasta el cobro", 'Quedan '+plata(R.libre-(d.monto||0)));
       if (d.nota && norm(d.nota)!==norm(d.concepto)) campo("Nota", esc(d.nota));
     } else {
@@ -459,6 +539,9 @@ function renderFicha(){
         let ft=fLarga(d.fecha); if (F.ev && F.ev.fecha!==d.fecha) ft+=' <span class="sub am">(antes '+fCorta(F.ev.fecha)+')</span>';
         campo("Fecha de cobro", ft);
         if (d.nota && norm(d.nota)!==norm(d.concepto)) campo("Nota", esc(d.nota));
+        const fs=buscarFijo(d.concepto);
+        if (fs && /^sueldo/i.test(fs.concepto) && d.monto!==null && Math.round(fs.monto||0)!==Math.round(d.monto))
+          campo("Desde este mes en adelante (las dos quincenas)", '<span class="chk"><input id="fAdel" type="checkbox"'+(d.adelante?" checked":"")+'></span>');
       } else {
       campo("Mes", mesTxt(d.mes));
       let mt=d.monto===null?'<span class="am">Sin monto</span>':plata(d.monto);
@@ -469,7 +552,7 @@ function renderFicha(){
       if (F.accion==="pagado"||d.pagado) campo("Estado", '<span style="color:var(--vtx)">Pagado</span>');
       if (d.nota && norm(d.nota)!==norm(d.concepto)) campo("Nota", esc(d.nota));
       const f=buscarFijo(d.concepto);
-      if (f && F.accion==="vencimiento" && d.monto!==null && f.regla!=="variable" && f.regla!=="terapias" && Math.round(f.monto||0)!==Math.round(d.monto))
+      if (f && F.accion==="vencimiento" && d.monto!==null && !tiene(f,"variable") && !tiene(f,"terapias") && !tiene(f,"manutencion") && !tiene(f,"aguinaldo") && Math.round(f.monto||0)!==Math.round(d.monto))
         campo("Desde este mes en adelante", '<span class="chk"><input id="fAdel" type="checkbox"'+(d.adelante?" checked":"")+'></span>');
       }
     }
@@ -478,7 +561,7 @@ function renderFicha(){
   if (ed) acc='<div class="acc"><button class="btn" data-f="guardar">Guardar</button><button class="btn sec" data-f="cancelar">Cancelar</button></div>';
   else if (F.accion==="editar") acc='<div class="acc tres"><button class="btn" data-f="guardar">Guardar</button><button class="btn sec" data-f="corregir">Corregir</button><button class="btn peligro" data-f="quitar">Quitar</button></div>';
   else acc='<div class="acc"><button class="btn" data-f="guardar">Guardar</button><button class="btn sec" data-f="corregir">Corregir</button></div>';
-  box.innerHTML='<div class="ficha"><div class="cab"><span class="n">'+titulo+'</span>'+(F.accion==="saldo"?"":tag)+'</div><table>'+filas+'</table>'+acc+'</div>';
+  box.innerHTML='<div class="ficha"><div class="cab"><span class="n">'+titulo+'</span>'+(["saldo","cierre","comida"].includes(F.accion)?"":tag)+'</div><table>'+filas+'</table>'+acc+'</div>';
   if (F.accion==="editar" && !ed) box.querySelector(".acc").insertAdjacentHTML("afterend",'<div style="padding:0 12px 10px;text-align:right"><button class="btn sec" data-f="cerrar" style="padding:5px 10px;font-size:13px">Cerrar</button></div>');
   if (F.accion!=="editar" && !ed) box.querySelector(".acc").insertAdjacentHTML("afterend",'<div style="padding:0 12px 10px;text-align:right"><button class="btn sec" data-f="cerrar" style="padding:5px 10px;font-size:13px">Descartar</button></div>');
 }
@@ -489,6 +572,7 @@ function leerCampos(){
   if ($("fMonto")) d.monto=num($("fMonto").value);
   if ($("fFecha")&&$("fFecha").value){ d.fecha=$("fFecha").value; d.mes=d.fecha.slice(0,7); }
   if ($("fNota")) d.nota=$("fNota").value.trim();
+  if ($("fMedio")) d.medio=$("fMedio").value;
   if ($("fPag")) d.pagado=$("fPag").checked;
   if ($("fAdel")) d.adelante=$("fAdel").checked;
 }
@@ -497,7 +581,8 @@ function leerCampos(){
 function nuevoId(){ return "M"+Date.now().toString(36).toUpperCase(); }
 function filaMov(m){ return [m.id, m.fecha||"", m.concepto, m.tipo, m.monto===null||m.monto===undefined?"":m.monto, m.mes?"'"+m.mes:"", m.pagado?"SI":"", m.medio||"", m.nota||"", "'"+(m.creado||ahoraTxt()), m.anulado?"SI":""]; }
 async function guardarAjuste(concepto, tipo, mes, cambios){
-  const existente=D.mov.filter(m=>norm(m.concepto)===norm(concepto)&&m.mes===mes&&m.tipo!=="Comida"&&m.tipo!=="Gasto"&&m.tipo!=="Saldo").pop();
+  const existente=D.mov.filter(m=>norm(m.concepto)===norm(concepto)&&m.mes===mes&&!["Comida","Gasto","Saldo","Cierre Visa","ComidaDiaria","Anticipo"].includes(m.tipo)).pop();
+  for (const k of Object.keys(cambios)) if (cambios[k]===undefined) delete cambios[k];
   if (existente){
     const m=Object.assign({},existente,cambios,{creado:ahoraTxt()});
     await api.actualizar("Movimientos", existente.fila, filaMov(m));
@@ -514,34 +599,51 @@ async function conAviso(txt, fn){
 async function guardarFicha(){
   if (F.editando) leerCampos();
   const d=F.d;
-  if (F.accion!=="saldo" && !d.concepto){ aviso("Falta el concepto",2500,true); return; }
-  if ((F.accion==="gasto"||F.accion==="saldo"||F.accion==="ingreso") && d.monto===null){ aviso("Falta el monto",2500,true); return; }
+  if (!["saldo","cierre","comida","anticipo"].includes(F.accion) && !d.concepto){ aviso("Falta el concepto",2500,true); return; }
+  if (["gasto","saldo","ingreso","comida","anticipo"].includes(F.accion) && d.monto===null){ aviso("Falta el monto",2500,true); return; }
   if (!d.fecha){ aviso("Falta la fecha",2500,true); return; }
   const accion=F.accion, texto=F.texto, conceptoIA=F.conceptoIA, ev=F.ev;
   await conAviso("Guardando en el Excel…", async ()=>{
     if (accion==="saldo"){
       await api.agregar("Movimientos", filaMov({id:nuevoId(), fecha:d.fecha, concepto:"Saldo informado", tipo:"Saldo", monto:d.monto, mes:d.fecha.slice(0,7), pagado:true}));
+    } else if (accion==="cierre"){
+      const mes=mesMas(d.fecha.slice(0,7),1);
+      const ex=D.mov.filter(m=>m.tipo==="Cierre Visa"&&m.mes===mes&&!m.anulado).pop();
+      const m={id:nuevoId(), fecha:d.fecha, concepto:"Cierre Visa", tipo:"Cierre Visa", monto:null, mes, pagado:false};
+      if (ex) await api.actualizar("Movimientos", ex.fila, filaMov(Object.assign({},ex,{fecha:d.fecha,creado:ahoraTxt()}))); else await api.agregar("Movimientos", filaMov(m));
+    } else if (accion==="comida"){
+      await api.agregar("Movimientos", filaMov({id:nuevoId(), fecha:d.fecha, concepto:"Comida por día", tipo:"ComidaDiaria", monto:d.monto, mes:d.fecha.slice(0,7)}));
+    } else if (accion==="anticipo"){
+      await api.agregar("Movimientos", filaMov({id:nuevoId(), fecha:d.fecha, concepto:"Anticipo de sueldo", tipo:"Anticipo", monto:d.monto, mes:d.fecha.slice(0,7), pagado:true, nota:d.nota}));
     } else if (accion==="gasto"||accion==="ingreso"){
       await api.agregar("Movimientos", filaMov({id:nuevoId(), fecha:d.fecha, concepto:d.concepto, tipo:accion==="ingreso"?"Cobro":d.tipo, monto:d.monto, mes:d.fecha.slice(0,7), pagado:true, medio:accion==="gasto"?(d.medio||"Mercado Pago"):"", nota:d.nota}));
     } else if (ev && ev.mov && !ev.fijo){
-      const m=Object.assign({},ev.mov,{fecha:d.fecha, concepto:d.concepto, tipo:d.tipo, monto:d.monto, mes:d.mes, pagado:!!d.pagado, nota:d.nota, creado:ahoraTxt()});
+      const m=Object.assign({},ev.mov,{fecha:d.fecha, concepto:d.concepto, tipo:(ev.mov.tipo==="Anticipo"?"Anticipo":d.tipo), monto:d.monto, mes:d.mes, pagado:!!d.pagado, medio:d.medio||ev.mov.medio, nota:d.nota, creado:ahoraTxt()});
       await api.actualizar("Movimientos", ev.mov.fila, filaMov(m));
+    } else if (/visa/i.test(d.concepto) && (ev&&ev.visa || buscarFijo(d.concepto))){
+      const mes = ev&&ev.visa? ev.mes : d.mes;
+      const montoReal = (d.monto===null || (ev && ev.visa && ev.estimado && Math.round(d.monto)===Math.round(ev.monto))) ? undefined : d.monto;
+      await guardarAjuste(buscarFijo(d.concepto)?buscarFijo(d.concepto).concepto:d.concepto, "Tarjeta", mes, {fecha:d.fecha, monto:montoReal, pagado:!!d.pagado, nota:d.nota});
     } else {
       const mesOrig = ev? ev.mes : d.mes;
       const f=buscarFijo(d.concepto);
-      const montoGuardar = (ev && ev.fijo && !ev.mov && d.monto!==null && Math.round(d.monto)===Math.round(ev.monto??-1) && ev.fijo.regla!=="variable") ? null : d.monto;
+      const montoGuardar = (ev && ev.fijo && !ev.montoMov && d.monto!==null && Math.round(d.monto)===Math.round(ev.monto??-1)) ? undefined : d.monto;
       await guardarAjuste(d.concepto, f?f.tipo:d.tipo, f?d.mes:mesOrig, {fecha:d.fecha, monto:montoGuardar, pagado:!!d.pagado, nota:d.nota, tipo:f?f.tipo:d.tipo});
       if (ev && ev.tipo==="Cobro" && ev.fijo && d.fecha!==ev.fecha){
         const otros=R.ev.filter(o=>o!==ev && o.tipo==="Cobro" && o.fijo && o.fecha===ev.fecha);
         for (const o of otros){ await leerTodo(); await guardarAjuste(o.concepto, o.tipo, o.mes, {fecha:d.fecha, monto:o.mov?o.mov.monto:null}); }
       }
-      if (d.adelante && f && d.monto!==null && f.regla!=="variable" && f.regla!=="terapias" && f.tipo!=="Cobro"){
-        const previos=R.ev.filter(e=>e.fijo===f && e.mes<d.mes && (!e.mov || e.mov.monto===null));
-        for (const e of previos){ await leerTodo(); await guardarAjuste(e.concepto, e.tipo, e.mes, {fecha:e.fecha, monto:e.monto, pagado:e.pagado}); }
-        await api.celda("Fijos","C"+f.fila,d.monto);
+      if (d.adelante && f && d.monto!==null && !tiene(f,"variable") && !tiene(f,"terapias") && !tiene(f,"manutencion") && !tiene(f,"aguinaldo")){
+        const grupo = /^sueldo/i.test(f.concepto) ? D.fijos.filter(x=>/^sueldo/i.test(x.concepto)) : [f];
+        for (const g of grupo){
+          const previos=R.ev.filter(e=>e.fijo===g && e.mes<d.mes && !e.montoMov);
+          for (const e of previos){ await leerTodo(); await guardarAjuste(e.concepto, e.tipo, e.mes, {fecha:e.fechaMov?e.fecha:undefined, monto:g.monto, pagado:e.pagado}); }
+          if (g!==f){ await leerTodo(); const eg=R.ev.find(e=>e.fijo===g&&e.mes===d.mes); if (eg && !eg.montoMov) {} }
+          await api.celda("Fijos","C"+g.fila,d.monto);
+        }
       }
     }
-    if (texto && conceptoIA!==undefined && d.concepto && norm(conceptoIA)!==norm(d.concepto) && accion!=="saldo")
+    if (texto && conceptoIA!==undefined && d.concepto && norm(conceptoIA)!==norm(d.concepto) && !["saldo","cierre","comida","anticipo"].includes(accion))
       await api.agregar("Alias",[texto.slice(0,80), d.concepto]);
     F=null; renderFicha(); $("inCarga").value="";
   });
@@ -549,14 +651,14 @@ async function guardarFicha(){
 async function quitar(ev){
   await conAviso("Guardando en el Excel…", async ()=>{
     if (ev.mov && !ev.fijo){ const m=Object.assign({},ev.mov,{anulado:true}); await api.actualizar("Movimientos", ev.mov.fila, filaMov(m)); }
-    else await guardarAjuste(ev.concepto, ev.tipo, ev.mes, {fecha:ev.fecha, anulado:true});
+    else await guardarAjuste(ev.concepto, ev.tipo, ev.mes, {fecha:ev.visa?ev.vence:ev.fecha, anulado:true});
     F=null; renderFicha();
   });
 }
 async function alternarPagado(ev){
   await conAviso("Guardando en el Excel…", async ()=>{
     if (ev.mov && !ev.fijo){ const m=Object.assign({},ev.mov,{pagado:!ev.pagado}); await api.actualizar("Movimientos", ev.mov.fila, filaMov(m)); }
-    else await guardarAjuste(ev.concepto, ev.tipo, ev.mes, {fecha:ev.fecha, pagado:!ev.pagado, monto: ev.mov? ev.mov.monto : null});
+    else await guardarAjuste(ev.concepto, ev.tipo, ev.mes, {fecha:ev.visa?ev.vence:(ev.fechaMov?ev.fecha:undefined), pagado:!ev.pagado});
   });
 }
 
@@ -579,12 +681,13 @@ Frases ya corregidas por la persona:
 ${al||"- (ninguna)"}
 
 Devolvé solo un JSON con estas claves:
-- accion: "vencimiento" (un pago a vencer, o el monto o la fecha de un concepto), "gasto" (algo que ya gastó en el día a día), "pagado" (avisa que ya pagó un vencimiento), "saldo" (dice cuánta plata tiene ahora), "cobro" (avisa que cobró el sueldo o la quincena, o cuándo lo va a cobrar), "ingreso" (cobró algo extra fuera del sueldo).
+- accion: "vencimiento" (un pago a vencer, o el monto o la fecha de un concepto, incluido un aumento de sueldo), "gasto" (algo que ya gastó o compró, en efectivo, Mercado Pago o con la tarjeta), "pagado" (avisa que ya pagó un vencimiento), "saldo" (dice cuánta plata tiene ahora), "cobro" (avisa que cobró el sueldo o la quincena), "ingreso" (cobró algo extra fuera del sueldo), "anticipo" (pidió o cobró un anticipo de sueldo), "cierre" (la fecha de cierre de la tarjeta), "comida" (cambia cuánto se gasta en comida por día; monto = por día, fecha = desde cuándo).
 - concepto: si corresponde a un concepto de las listas, escribilo exactamente igual; si no, un nombre corto con mayúscula inicial.
 - tipo: uno de Fijo, Servicio, Tarjeta, Crédito, Comida, Gasto, Cobro. Súper, supermercado, verdulería, carnicería, panadería, almacén, fiambrería, comida → Comida. Otros gastos del día → Gasto.
 - monto: número en pesos o null. "66mil" = 66000; "1,2 millones" = 1200000; "66.955" = 66955; "66955,50" = 66955.5.
 - fecha: YYYY-MM-DD. En gasto, saldo e ingreso, hoy salvo que diga otra fecha. En vencimiento y pagado, la fecha que diga; si no dice, el día de vencimiento del concepto en el próximo mes que corresponda. Fechas sin año: la más cercana a hoy.
-- medio: en gastos, "Mercado Pago" salvo que diga otro (efectivo, débito, Visa). En lo demás "".
+- medio: en gastos, "Visa" si dice tarjeta, visa o crédito; "Efectivo" si dice efectivo; si no, "Mercado Pago". En lo demás "".
+- La tarjeta es "Visa Nación": «la tarjeta vence …» es un vencimiento de "Visa Nación" con esa fecha.
 - nota: texto corto con algo útil que haya dicho y no entre en lo anterior, sin repetir el concepto, o "".
 En "pagado", fecha null salvo que diga explícitamente la fecha de vencimiento.
 
@@ -596,6 +699,12 @@ Ejemplos (hoy = ${hoy}):
 «nafta 30 lucas» → {"accion":"gasto","concepto":"Nafta","tipo":"Gasto","monto":30000,"fecha":"${hoy}","medio":"Mercado Pago","nota":""}
 «tengo 180 mil» → {"accion":"saldo","concepto":"","tipo":"Gasto","monto":180000,"fecha":"${hoy}","medio":"","nota":""}
 «cobré el sueldo» → {"accion":"cobro","concepto":"Sueldo","tipo":"Cobro","monto":null,"fecha":"${hoy}","medio":"","nota":""}
+«gasté con la tarjeta 244444 en un monopatín» → {"accion":"gasto","concepto":"Monopatín","tipo":"Gasto","monto":244444,"fecha":"${hoy}","medio":"Visa","nota":""}
+«la tarjeta cierra 20/12» → {"accion":"cierre","concepto":"Visa Nación","tipo":"Tarjeta","monto":null,"fecha":"AAAA-12-20","medio":"","nota":""}
+«la tarjeta vence 5/1» → {"accion":"vencimiento","concepto":"Visa Nación","tipo":"Tarjeta","monto":null,"fecha":"AAAA-01-05","medio":"","nota":""}
+«me dieron un anticipo de 200 mil» → {"accion":"anticipo","concepto":"Anticipo de sueldo","tipo":"Cobro","monto":200000,"fecha":"${hoy}","medio":"","nota":""}
+«desde el 1/1/27 la comida es 18 mil por día» → {"accion":"comida","concepto":"","tipo":"Comida","monto":18000,"fecha":"2027-01-01","medio":"","nota":""}
+«el sueldo pasa a 1.600.000 por quincena» → {"accion":"vencimiento","concepto":"Sueldo 1ª quincena","tipo":"Cobro","monto":1600000,"fecha":null,"medio":"","nota":""}
 «cobré 40 mil de una changa» → {"accion":"ingreso","concepto":"Changa","tipo":"Cobro","monto":40000,"fecha":"${hoy}","medio":"","nota":""}
 (AAAA = el año que corresponda según hoy.) "lucas" = miles. Respondé siempre un único objeto JSON con las siete claves.
 
@@ -620,6 +729,10 @@ function interpretarLocal(t){ // solo para el modo demo
   if (mm){ monto=parseFloat(mm[1].replace(",",".")); if (/mil|k/.test(mm[2]||"")) monto*=1000; if (/millon/.test(mm[2]||"")) monto*=1e6; }
   let fecha=R.hoy; const fm=n.match(/(\d{1,2})\/(\d{1,2})/); if (fm){ let y=+R.hoy.slice(0,4); let f=y+"-"+pad(fm[2])+"-"+pad(fm[1]); if (diffDays(R.hoy,f)<-60) f=(y+1)+"-"+pad(fm[2])+"-"+pad(fm[1]); fecha=f; }
   if (/^tengo/.test(n)) return {accion:"saldo",concepto:"",tipo:"Saldo",monto,fecha:R.hoy,medio:"",nota:""};
+  if (/anticipo/.test(n)) return {accion:"anticipo",concepto:"Anticipo de sueldo",tipo:"Cobro",monto,fecha:R.hoy,medio:"",nota:""};
+  if (/cierra/.test(n)) return {accion:"cierre",concepto:"Visa Nación",tipo:"Tarjeta",monto:null,fecha,medio:"",nota:""};
+  if (/comida es/.test(n)) return {accion:"comida",concepto:"",tipo:"Comida",monto,fecha,medio:"",nota:""};
+  if (/con la tarjeta/.test(n)) return {accion:"gasto",concepto:"Monopatín",tipo:"Gasto",monto,fecha:R.hoy,medio:"Visa",nota:""};
   const f=D.fijos.find(f=>n.includes(norm(f.concepto).split(" ")[0])||f.alias.split(",").some(a=>a.trim()&&n.includes(norm(a))));
   if (f) return {accion:/pague/.test(n)?"pagado":"vencimiento",concepto:f.concepto,tipo:f.tipo,monto,fecha,medio:"",nota:""};
   const comida=/super|verdul|carnic|panad|almacen|comida/.test(n);
@@ -633,7 +746,9 @@ async function cargar(){
     const r=await interpretar(texto);
     if (!r.concepto){ const c=conceptoLocal(texto); if (c) r.concepto=c; }
     if (/^\s*(ya\s+)?cobr[eé]\s+(el\s+)?(sueldo|la\s+quincena)?\s*$/i.test(texto) || (/^\s*(ya\s+)?cobr[eé]\b/i.test(texto) && /sueldo|quincena/i.test(texto))) r.accion="cobro";
-    if (/^\s*(ya\s+)?pagu[eé]\b/i.test(texto)) r.accion="pagado";
+    if (/^\s*(ya\s+)?pagu[eé]\b/i.test(texto) && !/tarjeta|visa/i.test(texto.replace(/^\s*(ya\s+)?pagu[eé]\s+(la\s+)?(tarjeta|visa)\s*$/i,""))) r.accion="pagado";
+    if (/anticipo/i.test(texto)) r.accion="anticipo";
+    if (/(tarjeta|visa).*cierra|cierre/i.test(texto)) r.accion="cierre";
     else if (/^\s*tengo\b/i.test(texto)) r.accion="saldo";
     if (!r.accion && r.concepto && buscarFijo(r.concepto)) r.accion="vencimiento";
     if (r.accion==="cobro"){
@@ -644,6 +759,11 @@ async function cargar(){
       F={accion:"editar", d:{concepto:e.concepto, tipo:"Cobro", monto:r.monto?Number(r.monto):e.monto, fecha, mes:e.mes, medio:"", nota:"", pagado:false}, ev:e, editando:false};
       avisoFin(); renderFicha(); $("ficha").scrollIntoView({behavior:"smooth",block:"nearest"}); return;
     }
+    if (["cierre","comida","anticipo"].includes(r.accion)){
+      const fecha=parseFecha(r.fecha)||R.hoy; const monto=r.monto===null||r.monto===undefined||r.monto===""?null:Number(r.monto);
+      F={accion:r.accion, d:{concepto:r.accion==="anticipo"?"Anticipo de sueldo":"", tipo:r.accion==="cierre"?"Tarjeta":r.accion==="comida"?"Comida":"Cobro", monto, fecha, mes:fecha.slice(0,7), medio:"", nota:r.nota||"", pagado:false}, texto, editando:false};
+      avisoFin(); renderFicha(); $("ficha").scrollIntoView({behavior:"smooth",block:"nearest"}); return;
+    }
     const accion=["vencimiento","gasto","pagado","saldo","ingreso"].includes(r.accion)?r.accion:"gasto";
     let fecha=parseFecha(r.fecha)||R.hoy;
     let tipo=TIPOS.includes(r.tipo)?r.tipo:(accion==="gasto"?"Gasto":"Fijo");
@@ -651,7 +771,14 @@ async function cargar(){
     let monto=r.monto===null||r.monto===undefined||r.monto===""?null:Number(r.monto);
     const d={concepto:r.concepto||"", tipo, monto, fecha, mes:fecha.slice(0,7), medio:r.medio?r.medio[0].toUpperCase()+r.medio.slice(1):"", nota:r.nota||"", pagado:false, adelante:true};
     let ev=null;
-    if (accion==="pagado"||accion==="vencimiento"){
+    const esVisa=/visa/i.test(d.concepto) && accion!=="gasto";
+    if (esVisa){
+      const vf=D.fijos.find(f=>tiene(f,"variable")&&/visa/i.test(f.concepto)); if (vf) d.concepto=vf.concepto; d.tipo="Tarjeta";
+      if (accion==="pagado"){ ev=R.ev.filter(e=>e.visa&&!e.pagado&&e.fecha>=addDays(R.hoy,-31)).sort((a,b)=>a.fecha<b.fecha?-1:1)[0]||null; d.pagado=true; }
+      else { const fv=parseFecha(r.fecha); ev = fv? (R.ev.find(e=>e.visa&&e.mes===fv.slice(0,7))||null) : (R.ev.filter(e=>e.visa&&e.fecha>=R.hoy).sort((a,b)=>a.fecha<b.fecha?-1:1)[0]||null); }
+      if (ev){ d.mes=ev.mes; if (!parseFecha(r.fecha)) d.fecha=ev.vence; d.pagado=d.pagado||ev.pagado; }
+    }
+    else if (accion==="pagado"||accion==="vencimiento"){
       ev=evDe(d.concepto,d.mes);
       if (accion==="pagado"){
         const cand=R.ev.filter(e=>!e.gasto&&e.tipo!=="Cobro"&&e.tipo!=="Saldo"&&norm(e.concepto)===norm(d.concepto)&&!e.pagado&&e.fecha>=addDays(R.hoy,-31)).sort((a,b)=>a.fecha<b.fecha?-1:1);
@@ -659,9 +786,14 @@ async function cargar(){
         d.pagado=true;
         if (ev){ d.fecha=ev.fecha; d.mes=ev.mes; if (d.monto===null) d.monto=ev.monto; }
       }
+      else if (f && f.tipo==="Cobro" && !parseFecha(r.fecha)){
+        ev=R.ev.filter(e=>e.fijo===f&&e.fecha>=R.hoy).sort((a,b)=>a.fecha<b.fecha?-1:1)[0]||null;
+        if (ev){ d.fecha=ev.fecha; d.mes=ev.mes; }
+      }
       else if (ev){ d.pagado=ev.pagado; if (d.monto===null) d.monto=ev.monto; }
     }
     if (accion==="ingreso") d.tipo="Cobro";
+    if (accion==="gasto" && !d.medio) d.medio="Mercado Pago";
     F={accion:accion==="pagado"?"vencimiento":accion, d, texto, conceptoIA:d.concepto, ev, editando:false};
     if (accion==="pagado") F.accion="pagado";
     if (accion==="saldo") d.fecha=R.hoy;
@@ -681,7 +813,7 @@ function conceptoLocal(texto){
 }
 function abrirEvento(clave){
   const e=R.ev.find(x=>x.clave===clave); if (!e) return;
-  F={accion:"editar", d:{concepto:e.concepto, tipo:e.tipo, monto:e.monto, fecha:e.fecha, mes:e.mes, medio:e.medio||"", nota:e.nota||"", pagado:e.pagado}, ev:e, editando:false};
+  F={accion:"editar", d:{concepto:e.concepto, tipo:e.tipo, monto:(e.visa&&e.estimado)?null:e.monto, fecha:e.visa?e.vence:e.fecha, mes:e.mes, medio:e.medio||"", nota:e.nota||"", pagado:e.pagado, adelante:true}, ev:e, editando:false};
   renderFicha(); $("ficha").scrollIntoView({behavior:"smooth",block:"nearest"});
 }
 
@@ -722,6 +854,54 @@ $("bLogin").onclick=()=>msalApp.loginRedirect({scopes:SCOPES, prompt:"select_acc
     aviso("Escuchando…"); r.start(); };
 })();
 
+/* ===== Actualización de datos (una sola vez) ===== */
+const FIJOS_V2=[
+ ["Sueldo 1ª quincena","Cobro",1485000,5,"2026-12","","","","sueldo, quincena"],
+ ["Sueldo 2ª quincena","Cobro",1485000,20,"2026-12","","","","sueldo, quincena"],
+ ["Aguinaldo","Cobro","",22,"2026-12","2026-12","aguinaldo","","aguinaldo"],
+ ["Aguinaldo","Cobro","",5,"2027-07","2027-07","aguinaldo","","aguinaldo"],
+ ["Alquiler","Fijo",900000,6,"2026-12","","trascobro","","alquiler"],
+ ["Manutención","Fijo","",6,"2026-12","","manutencion, trascobro","","manutención, cuota alimentaria, nico"],
+ ["Terapias y pileta","Fijo","",6,"2027-03","","terapias, trascobro","1,2","terapista, fono, fonoaudióloga, psicóloga, psico, pileta, extras de nico"],
+ ["Internet + celular","Fijo",22834.68,6,"2027-01","","trascobro","","internet, celular, celu"],
+ ["Prepaga","Fijo",66955,21,"2026-12","","","","prepaga, obra social"],
+ ["Seguro 206","Fijo",101558.12,29,"2026-12","","","","seguro, seguro del auto, el 206"],
+ ["Luz","Servicio",0,20,"2026-12","","aconfirmar","","luz, cooperativa"],
+ ["Gas","Servicio",0,20,"2027-01","","aconfirmar","","gas, camuzzi"],
+ ["Agua","Servicio",28185,10,"2027-01","","estimado","","agua, osse"],
+ ["Tarjeta MP (cuota)","Tarjeta",47962.8,23,"2027-01","2027-02","","","tarjeta mp, tarjeta de mercado pago"],
+ ["Visa Nación","Tarjeta","",5,"2027-01","","variable","","visa, visa nación, tarjeta, resumen"],
+ ["Carrier (cuota Visa)","Cuota Visa",28191.66,"","2027-02","2027-09","visa","","carrier"],
+ ["Petenatti (cuota Visa)","Cuota Visa",18646.40,"","2027-02","2027-09","visa","","petenatti"],
+ ["Ferbi (cuota Visa)","Cuota Visa",25592.69,"","2027-02","2027-02","visa","","ferbi"],
+ ["Easy (cuotas Visa)","Cuota Visa",93087.50,"","2027-01","2027-02","visa","","easy"],
+ ["Impuestos y cargos Visa","Cuota Visa",8000,"","2027-01","","visa, estimado","","sellos"]
+];
+async function migrarV2(){
+  if (num(cfgV("DatosVersion",0))>=2) return;
+  aviso("Actualizando los datos del Excel…");
+  const tf=await api.tabla("Fijos");
+  const filas=FIJOS_V2.map(r=>r.map((v,i)=>(i===4||i===5)&&v?"'"+v:v));
+  const n=tf.filas.length;
+  for (let i=0;i<filas.length;i++){
+    if (i<n) await api.actualizar("Fijos", tf.inicio+i, filas[i]);
+    else await api.agregar("Fijos", filas[i]);
+  }
+  for (let i=filas.length;i<n;i++) await api.actualizar("Fijos", tf.inicio+i, ["","","","","","","","",""]);
+  await leerTodo();
+  const visa=D.mov.find(m=>norm(m.concepto)==="visa nacion"&&m.mes==="2027-01");
+  if (visa) await api.actualizar("Movimientos", visa.fila, filaMov(Object.assign({},visa,{fecha:"2027-01-05",monto:null,nota:"Cierra 23/12",creado:ahoraTxt()})));
+  for (const m of D.mov.filter(m=>m.tipo==="Saldo"&&!m.anulado)) await api.actualizar("Movimientos", m.fila, filaMov(Object.assign({},m,{anulado:true})));
+  await api.agregar("Movimientos", filaMov({id:nuevoId()+"A", fecha:"2026-12-23", concepto:"Cierre Visa", tipo:"Cierre Visa", monto:null, mes:"2027-01"}));
+  await api.agregar("Movimientos", filaMov({id:nuevoId()+"B", fecha:"2026-11-19", concepto:"Cierre Visa", tipo:"Cierre Visa", monto:null, mes:"2026-12"}));
+  await api.agregar("Movimientos", filaMov({id:nuevoId()+"C", fecha:"2026-12-11", concepto:"Consumos Visa al 11/12 (incluye cuotas de enero)", tipo:"Gasto", monto:584460.58, mes:"2026-12", pagado:true, medio:"Visa", nota:"Carrier 22/30, Petenatti 22/30, Ferbi 08/09, escuela de Lara (última)"}));
+  await api.agregar("Movimientos", filaMov({id:nuevoId()+"D", fecha:"2026-12-11", concepto:"Claude (USD 20)", tipo:"Gasto", monto:33000, mes:"2026-12", pagado:true, medio:"Visa", nota:"estimado en pesos"}));
+  await api.agregar("Config",["PeriodoAnterior","Luz, Gas, Agua"]);
+  await api.agregar("Config",["VisaCierreDia",23]);
+  await api.agregar("Config",["DatosVersion",2]);
+  await leerTodo();
+}
+
 /* ===== Arranque ===== */
 async function arrancar(){
   try{
@@ -733,6 +913,7 @@ async function arrancar(){
     }
     aviso("Leyendo el Excel…");
     await leerTodo();
+    await migrarV2();
     if (!D.cfg.Feriados){
       try{ await api.agregar("Config",["Feriados","'25/12/2026, 01/01/2027, 08/02/2027, 09/02/2027, 24/03/2027, 26/03/2027, 02/04/2027, 01/05/2027, 25/05/2027, 20/06/2027, 09/07/2027, 08/12/2027, 25/12/2027"]); await leerTodo(); }catch(e){}
     }
