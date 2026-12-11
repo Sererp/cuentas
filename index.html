@@ -419,7 +419,7 @@ function renderFicha(){
   const box=$("ficha"); if (!F){ box.innerHTML=""; return; }
   const d=F.d, ed=F.editando;
   const tag='<span class="tag t-'+esc(d.tipo)+'">'+esc(d.tipo)+'</span>';
-  let titulo = F.accion==="saldo"?"Saldo de hoy": F.accion==="pagado"?"Marcar pagado": esc(d.concepto||"Sin concepto");
+  let titulo = F.accion==="saldo"?"Saldo de hoy": esc(d.concepto||"Sin concepto");
   let filas="";
   const campo=(lab,html)=>{ filas+='<tr><td>'+lab+'</td><td>'+html+'</td></tr>'; };
   const inp=(id,val,tipo)=>'<input id="'+id+'" type="'+(tipo||"text")+'" value="'+esc(val??"")+'"'+(tipo==="text"||!tipo?'':'')+'>';
@@ -434,11 +434,16 @@ function renderFicha(){
     if (F.accion==="vencimiento"||F.accion==="editar") campo("Pagado", '<span class="chk"><input id="fPag" type="checkbox"'+(d.pagado?" checked":"")+'></span>');
   } else {
     if (F.accion==="saldo"){ campo("Tenés hoy", plata(d.monto)); campo("Fecha", fLarga(d.fecha)); }
+    else if (F.accion==="ingreso"){
+      campo("Fecha", d.fecha===R.hoy?"Hoy, "+fCorta(d.fecha):fCorta(d.fecha)); campo("Monto", plata(d.monto));
+      campo("Libre hasta el cobro", 'Pasa a '+plata(R.libre+(d.monto||0)));
+      if (d.nota && norm(d.nota)!==norm(d.concepto)) campo("Nota", esc(d.nota));
+    }
     else if (F.accion==="gasto"){
       campo("Fecha", d.fecha===R.hoy?"Hoy, "+fCorta(d.fecha):fCorta(d.fecha)); campo("Monto", plata(d.monto)); campo("Pago", esc(d.medio||"Mercado Pago"));
       if (d.tipo==="Comida" && R.qa && d.fecha===R.hoy){ const quedan=Math.max(0,R.reserva-(d.monto||0)); campo("Comida hasta el "+fCorta(R.qa.fin), '<span style="color:var(--vtx)">Quedan '+plata(quedan)+' de '+plata(R.reserva)+'</span>'); }
       else campo("Libre hasta el cobro", 'Quedan '+plata(R.libre-(d.monto||0)));
-      if (d.nota) campo("Nota", esc(d.nota));
+      if (d.nota && norm(d.nota)!==norm(d.concepto)) campo("Nota", esc(d.nota));
     } else {
       const e=evDe(d.concepto,d.mes);
       campo("Mes", mesTxt(d.mes));
@@ -448,7 +453,7 @@ function renderFicha(){
       campo("Vence", fLarga(d.fecha));
       const c=cobroDe(d.fecha); if (c) campo("Se paga con", c);
       if (F.accion==="pagado"||d.pagado) campo("Estado", '<span style="color:var(--vtx)">Pagado</span>');
-      if (d.nota) campo("Nota", esc(d.nota));
+      if (d.nota && norm(d.nota)!==norm(d.concepto)) campo("Nota", esc(d.nota));
       const f=buscarFijo(d.concepto);
       if (f && F.accion==="vencimiento" && d.monto!==null && f.regla!=="variable" && f.regla!=="terapias" && Math.round(f.monto||0)!==Math.round(d.monto))
         campo("Desde este mes en adelante", '<span class="chk"><input id="fAdel" type="checkbox"'+(d.adelante?" checked":"")+'></span>');
@@ -561,7 +566,8 @@ Devolvé solo un JSON con estas claves:
 - monto: número en pesos o null. "66mil" = 66000; "1,2 millones" = 1200000; "66.955" = 66955; "66955,50" = 66955.5.
 - fecha: YYYY-MM-DD. En gasto, saldo e ingreso, hoy salvo que diga otra fecha. En vencimiento y pagado, la fecha que diga; si no dice, el día de vencimiento del concepto en el próximo mes que corresponda. Fechas sin año: la más cercana a hoy.
 - medio: en gastos, "Mercado Pago" salvo que diga otro (efectivo, débito, Visa). En lo demás "".
-- nota: texto corto con algo útil que haya dicho y no entre en lo anterior, o "".
+- nota: texto corto con algo útil que haya dicho y no entre en lo anterior, sin repetir el concepto, o "".
+En "pagado", fecha null salvo que diga explícitamente la fecha de vencimiento.
 
 Texto: «${texto}»`;
 }
@@ -596,11 +602,16 @@ async function cargar(){
     let tipo=TIPOS.includes(r.tipo)?r.tipo:(accion==="gasto"?"Gasto":"Fijo");
     const f=buscarFijo(r.concepto||""); if (f) tipo=f.tipo;
     let monto=r.monto===null||r.monto===undefined||r.monto===""?null:Number(r.monto);
-    const d={concepto:r.concepto||"", tipo, monto, fecha, mes:fecha.slice(0,7), medio:r.medio||"", nota:r.nota||"", pagado:false, adelante:true};
+    const d={concepto:r.concepto||"", tipo, monto, fecha, mes:fecha.slice(0,7), medio:r.medio?r.medio[0].toUpperCase()+r.medio.slice(1):"", nota:r.nota||"", pagado:false, adelante:true};
     let ev=null;
     if (accion==="pagado"||accion==="vencimiento"){
       ev=evDe(d.concepto,d.mes);
-      if (accion==="pagado"){ d.pagado=true; if (ev){ if (d.monto===null) d.monto=ev.monto; if (!r.fecha) d.fecha=ev.fecha; } }
+      if (accion==="pagado"){
+        const cand=R.ev.filter(e=>!e.gasto&&e.tipo!=="Cobro"&&e.tipo!=="Saldo"&&norm(e.concepto)===norm(d.concepto)&&!e.pagado&&e.fecha>=addDays(R.hoy,-31)).sort((a,b)=>a.fecha<b.fecha?-1:1);
+        if (cand.length) ev=cand[0];
+        d.pagado=true;
+        if (ev){ d.fecha=ev.fecha; d.mes=ev.mes; if (d.monto===null) d.monto=ev.monto; }
+      }
       else if (ev){ d.pagado=ev.pagado; if (d.monto===null) d.monto=ev.monto; }
     }
     if (accion==="ingreso") d.tipo="Cobro";
