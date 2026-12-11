@@ -134,7 +134,7 @@ main{max-width:1180px;margin:0 auto;padding:10px}
     </div>
     <div class="carga">
       <input id="inCarga" placeholder="Escribí un gasto o un vencimiento" autocomplete="off" enterkeyhint="send">
-      <label class="mic" id="bFoto" title="Foto de un ticket">📷<input type="file" id="inFoto" accept="image/*" hidden></label>
+      <label class="mic" id="bFoto" title="Foto o PDF: ticket, factura o resumen de tarjeta">📎<input type="file" id="inFoto" accept="image/*,application/pdf" hidden></label>
       <button class="btn" id="bCargar">Cargar</button>
     </div>
     <div class="cols">
@@ -148,7 +148,7 @@ main{max-width:1180px;margin:0 auto;padding:10px}
 <script>
 "use strict";
 /* ===== Configuración fija (se completa con los datos de Azure) ===== */
-const VERSION = "11/12 16:50";
+const VERSION = "11/12 17:30";
 const CLIENT_ID = "cd68d38c-edf3-4380-b4a1-5e6ef1c427e4";
 const TENANT_ID = "2469bb2f-4f26-4959-ba53-73bfb205d531";
 const RUTA_EXCEL = "/Personal/Cuentas.xlsx";
@@ -754,7 +754,7 @@ function leerCampos(){
 }
 
 /* ===== Escrituras ===== */
-function nuevoId(){ return "M"+Date.now().toString(36).toUpperCase(); }
+let ID_N=0; function nuevoId(){ ID_N=(ID_N+1)%36; return "M"+Date.now().toString(36).toUpperCase()+ID_N.toString(36).toUpperCase(); }
 function filaMov(m){ return [m.id, m.fecha||"", m.concepto, m.tipo, m.monto===null||m.monto===undefined?"":m.monto, m.mes?"'"+m.mes:"", m.pagado?"SI":"", m.medio||"", m.nota||"", "'"+(m.creado||ahoraTxt()), m.anulado?"SI":""]; }
 async function guardarAjuste(concepto, tipo, mes, cambios){
   const existente=D.mov.filter(m=>norm(m.concepto)===norm(concepto)&&m.mes===mes&&!["Comida","Gasto","Saldo","Cierre Visa","Cierre","ComidaDiaria","Anticipo","Traspaso"].includes(m.tipo)).pop();
@@ -782,7 +782,8 @@ async function deshacer(){
   aviso("Deshaciendo…");
   try{
     for (const r of reg.slice().reverse()){
-      if (r.op==="add" && r.hoja==="Movimientos"){ await leerTodo(); const m=D.mov.find(m=>m.id===r.valores[0]); if (m) await api.actualizar("Movimientos", m.fila, filaMov(Object.assign({},m,{anulado:true}))); }
+      if (r.op==="add" && r.hoja==="Movimientos"){ await leerTodo(); const m=D.mov.find(m=>m.id===r.valores[0]); if (m) await api.actualizar("Movimientos", m.fila, filaMov(Object.assign({},m,{anulado:true, concepto:"(deshecho) "+m.concepto}))); }
+      else if (r.op==="add" && r.hoja==="Fijos"){ await leerTodo(); const f=D.fijos.filter(f=>f.concepto===r.valores[0]).pop(); if (f) await api.actualizar("Fijos", f.fila, ["","","","","","","","",""]); }
       else if (r.op==="add" && r.hoja==="Alias"){ /* las palabras aprendidas se dejan */ }
       else if (r.op==="upd" && r.prev) await api.actualizar(r.hoja, r.fila, r.prev);
       else if (r.op==="cel" && r.prev!==null) await api.celda(r.hoja, r.dir, r.prev);
@@ -863,10 +864,140 @@ async function alternarPagado(ev){
   }, ev.pagado?"Desmarcado":"Pagado");
 }
 
+/* ===== Revisión de resumen de tarjeta (foto o PDF) ===== */
+function promptResumen(){
+  return `Si el archivo es un RESUMEN de tarjeta de crédito o una lista de movimientos de una tarjeta (Visa Nación, Mercado Pago u otra), NO uses el formato anterior. Devolvé este JSON:
+{"clase":"resumen","tarjeta":"Visa Nación" o "Tarjeta MP","total":total a pagar en pesos o null,"cierre":"YYYY-MM-DD" o null,"vence":"YYYY-MM-DD" o null,"proxCierre":"YYYY-MM-DD" o null,"proxVence":"YYYY-MM-DD" o null,"items":[{"fecha":"YYYY-MM-DD" o null,"concepto":"comercio o descripción corta","monto":pesos (devoluciones y bonificaciones en negativo) o null,"usd":dólares o null,"cuota":"2/12" o "","tipo":"consumo" | "cuota" | "impuesto" | "pago" | "otro"}]}
+- Tarjeta de Mercado Pago → "Tarjeta MP"; Visa del Banco Nación o cualquier Visa → "Visa Nación".
+- cierre = cierre actual; vence = vencimiento actual; proxCierre y proxVence = los del próximo resumen, si figuran.
+- items: todos los consumos, cuotas, impuestos (sellos, IVA, percepciones, ingresos brutos), intereses, comisiones y cargos. Los pagos recibidos del resumen anterior van con tipo "pago". No incluyas el saldo anterior ni subtotales.
+- Compras en cuotas: tipo "cuota" y la cuota que corresponde a este resumen ("2/12"); monto = el valor de esa cuota.
+- Fechas sin año: deducilo del cierre. Si es una captura parcial sin total o sin fechas, poné null en lo que falte.`;
+}
+function demoResumen(t){
+  const mp=/mp|mercado/i.test(t);
+  if (mp) return {clase:"resumen",tarjeta:"Tarjeta MP",total:170512.4,cierre:"2026-12-18",vence:"2026-12-23",proxCierre:"2027-01-18",proxVence:"2027-01-25",
+    items:[{fecha:"2026-11-30",concepto:"Cama",monto:47962.8,cuota:"2/3",tipo:"cuota"},{fecha:"2026-11-30",concepto:"Claro",monto:22283.08,cuota:"",tipo:"consumo"},
+      {fecha:"2026-11-30",concepto:"Sancor Seguros",monto:95377.05,cuota:"",tipo:"consumo"},{fecha:"2026-12-18",concepto:"Impuesto de sellos",monto:4889.47,cuota:"",tipo:"impuesto"}]};
+  return {clase:"resumen",tarjeta:"Visa Nación",total:780940.12,cierre:"2026-12-23",vence:"2027-01-05",proxCierre:"2027-01-28",proxVence:"2027-02-09",
+    items:[{fecha:"2026-11-27",concepto:"Dia Tienda",monto:52099.6,cuota:"",tipo:"consumo"},{fecha:"2026-11-28",concepto:"PedidosYa Grido",monto:9240,cuota:"",tipo:"consumo"},
+      {fecha:"2026-11-30",concepto:"Mercado Pago Carabelli",monto:140000,cuota:"",tipo:"consumo"},{fecha:"2026-12-01",concepto:"ACA combustible",monto:93500,cuota:"",tipo:"consumo"},
+      {fecha:"2026-12-03",concepto:"Pago TIC PPT Adventista",monto:216949.23,cuota:"",tipo:"consumo"},{fecha:"2026-12-09",concepto:"Farmacity",monto:18400,cuota:"",tipo:"consumo"},
+      {fecha:"2025-04-10",concepto:"Carrier",monto:28191.66,cuota:"22/30",tipo:"cuota"},{fecha:"2025-04-10",concepto:"Petenatti",monto:18646.4,cuota:"22/30",tipo:"cuota"},
+      {fecha:"2026-05-02",concepto:"Ferbi",monto:25592.69,cuota:"8/9",tipo:"cuota"},{fecha:"2026-11-27",concepto:"Parrilla",monto:31755.17,cuota:"1/12",tipo:"cuota"},
+      {fecha:"2026-12-05",concepto:"Pago recibido",monto:-640000,cuota:"",tipo:"pago"},{fecha:"2026-12-23",concepto:"Impuesto de sellos",monto:8120.5,cuota:"",tipo:"impuesto"},
+      {fecha:"2026-12-23",concepto:"IVA percepción",monto:1250,cuota:"",tipo:"impuesto"}]};
+}
+let RS=null;
+function palabras(s){ return norm(s).replace(/[^a-z0-9 ]/g," ").split(" ").filter(w=>w.length>=4 && !/^(cuota|cuotas|visa|nacion|compra|pago|tarjeta|mercado)$/.test(w)); }
+function parecido(a,b){ const A=palabras(a), B=palabras(b); return A.some(x=>B.some(y=>x===y||x.startsWith(y)||y.startsWith(x))); }
+function revisarResumen(r, texto){
+  const card=tarjetaDeTexto(String(r.tarjeta||"")+" "+(texto||"")) || null;
+  if (!card){ aviso("No pude saber de qué tarjeta es el resumen. Escribí «visa» o «mp» y volvé a subirlo.",5000,true); return; }
+  const items=(Array.isArray(r.items)?r.items:[]).map(i=>({fecha:parseFecha(i.fecha)||"", concepto:String(i.concepto||"").trim()||"Sin nombre", monto:num(i.monto), usd:num(i.usd), cuota:String(i.cuota||"").trim(), tipo:String(i.tipo||"consumo").toLowerCase()}));
+  const vence=parseFecha(r.vence), cierre=parseFecha(r.cierre);
+  const res=R.ev.filter(e=>e.visa&&e.card===card).sort((a,b)=>a.vence<b.vence?-1:1);
+  let e=null;
+  if (vence) e=res.find(x=>x.mes===vence.slice(0,7)) || res.find(x=>Math.abs(diffDays(x.vence,vence))<=12) || null;
+  else if (cierre) e=res.find(x=>Math.abs(diffDays(x.cierre,cierre))<=12) || null;
+  else { const fs=items.map(i=>i.fecha).filter(Boolean); let best=0; for (const x of res){ const n=fs.filter(f=>f>x.cierreAnt&&f<=x.cierre).length; if (n>best){ best=n; e=x; } } if (!e) e=res.find(x=>!x.pagado)||null; }
+  // comparación
+  const cargados=[];
+  if (e){ e.detalle.consumos.forEach(c=>cargados.push({k:"g", concepto:c.concepto, fecha:c.fecha, monto:c.monto||0, ref:c}));
+    e.detalle.cuotas.forEach(c=>cargados.push({k:/%/.test(c.nro||"")?"p":"c", concepto:c.concepto, nro:c.nro, monto:c.monto||0, estimado:c.estimado})); }
+  const usados=new Set(), coincide=[], distinto=[], impuestos=[], faltan=[];
+  const libres=items.filter(i=>i.tipo!=="pago");
+  const pend=[];
+  for (const it of libres){
+    if (it.monto===null){ pend.push(it); continue; }
+    const cand=cargados.filter(c=>!usados.has(c)&&c.k!=="p"&&Math.abs(c.monto-it.monto)<=1&&(c.k!=="g"||!it.fecha||!c.fecha||Math.abs(diffDays(c.fecha,it.fecha))<=6));
+    const c=cand.find(c=>(it.tipo==="cuota")===(c.k==="c"))||cand[0];
+    if (c){ usados.add(c); coincide.push({it,c}); } else pend.push(it);
+  }
+  for (const it of pend){
+    if (it.tipo==="impuesto"){ const c=cargados.find(c=>!usados.has(c)&&c.k==="p"&&(/sello/i.test(it.concepto)===/sello/i.test(c.concepto))); if (c){ usados.add(c); impuestos.push({it,c}); continue; } }
+    const c=cargados.find(c=>!usados.has(c)&&c.k!=="p"&&parecido(c.concepto,it.concepto));
+    if (c){ usados.add(c); distinto.push({it,c, ok:c.k==="g"&&it.monto!==null}); continue; }
+    faltan.push({it, ok:it.monto!==null});
+  }
+  const noFigura=cargados.filter(c=>!usados.has(c)&&c.k!=="p").map(c=>({c, ok:c.k==="g"}));
+  const total=num(r.total);
+  RS={card, e, total, cierre, vence, proxCierre:parseFecha(r.proxCierre), proxVence:parseFecha(r.proxVence), coincide, distinto, impuestos, faltan, noFigura,
+    okTotal: total!==null && !!e, okProx: !!(parseFecha(r.proxCierre)||parseFecha(r.proxVence)) && !!e, pagos:items.filter(i=>i.tipo==="pago")};
+  MODO="resumen"; F=null; renderResumen(); abrirHoja();
+}
+function chk(id,ok){ return '<input type="checkbox" data-rs="'+id+'"'+(ok?" checked":"")+' style="width:auto">'; }
+function renderResumen(){
+  const s=RS, e=s.e; let h='<div class="ficha"><div class="cab"><span class="n">Resumen · '+esc(corto(s.card.concepto))+(e?' · '+MESES[+e.mes.slice(5,7)-1]:'')+'</span><span class="tag t-Tarjeta">Revisión</span></div>';
+  if (!e) h+='<div class="vacio">Este resumen no coincide con ninguno de los que están en la cuenta (puede ser de un mes que ya pasó). Te muestro lo que leí, pero no hay nada para actualizar.</div>';
+  h+='<table>';
+  const fila=(a,b)=>{ h+='<tr><td>'+a+'</td><td>'+b+'</td></tr>'; };
+  if (s.total!==null) fila("Total real", plata(s.total)+(e?' <span class="sub">('+(e.estimado?'estimado ':'cargado ')+plata(e.monto)+')</span>':'')+(e?' '+chk("total",s.okTotal):''));
+  else fila("Total real", '<span class="am">No figura en el archivo</span>');
+  if (s.cierre||s.vence) fila("Cierra · vence", (s.cierre?fCorta(s.cierre):"—")+' · '+(s.vence?fCorta(s.vence):"—")+(e&&((s.cierre&&s.cierre!==e.cierre)||(s.vence&&s.vence!==e.vence))?' <span class="sub am">(tenía '+fCorta(e.cierre)+' · '+fCorta(e.vence)+')</span>':''));
+  if (s.proxCierre||s.proxVence) fila("Próximo resumen", (s.proxCierre?'cierra '+fCorta(s.proxCierre):'')+(s.proxCierre&&s.proxVence?' · ':'')+(s.proxVence?'vence '+fCorta(s.proxVence):'')+(e?' '+chk("prox",s.okProx):''));
+  h+='</table>';
+  const sec=(t)=>{ h+='<div class="it" style="background:#f1f3f5"><span class="c"><b>'+t+'</b></span></div>'; };
+  const lin=(c,d,m,x)=>{ h+='<div class="it"><span class="c">'+c+(d?'<br><span class="d">'+d+'</span>':'')+'</span><span class="m">'+m+'</span>'+(x||'')+'</div>'; };
+  const nomIt=it=>esc(it.concepto)+(it.cuota?' · cuota '+esc(it.cuota):'');
+  if (s.faltan.length){ sec("➕ En el resumen y no estaba cargado ("+s.faltan.length+")");
+    s.faltan.forEach((f,i)=>{ const it=f.it; const q=it.tipo==="cuota"&&/^\d+\/\d+$/.test(it.cuota);
+      lin(nomIt(it), (it.fecha?fCorta(it.fecha)+' · ':'')+(it.monto===null?'sin monto en pesos'+(it.usd?' (USD '+fmt2.format(it.usd)+')':''):q?'se agrega como cuota hasta '+mesTxt(mesMas(e?e.mes:hoyIso().slice(0,7), +it.cuota.split("/")[1]-+it.cuota.split("/")[0])):'se agrega a la tarjeta'), plata(it.monto), e&&it.monto!==null?chk("f"+i,f.ok):''); }); }
+  if (s.distinto.length){ sec("⚠️ Con otro monto ("+s.distinto.length+")");
+    s.distinto.forEach((d,i)=>lin(nomIt(d.it), 'cargado '+plata(d.c.monto)+(d.c.k==="g"?' · se corrige':' · es una cuota fija, avisame en el chat'), plata(d.it.monto), d.c.k==="g"&&d.it.monto!==null?chk("d"+i,d.ok):'')); }
+  if (s.noFigura.length){ sec("⚠️ Cargado y no figura en el resumen ("+s.noFigura.length+")");
+    s.noFigura.forEach((n,i)=>lin(esc(n.c.concepto), (n.c.fecha?fCorta(n.c.fecha)+' · ':'')+(n.c.k==="g"?'se pasa al próximo resumen':(n.c.nro||'cuota')+' · revisalo'), plata(n.c.monto), n.c.k==="g"?chk("n"+i,n.ok):'')); }
+  if (s.impuestos.length){ sec("Impuestos y cargos");
+    s.impuestos.forEach(x=>lin(esc(x.it.concepto), 'estimado '+plata(x.c.monto), plata(x.it.monto))); }
+  if (s.coincide.length){ sec("✅ Coincide ("+s.coincide.length+")");
+    s.coincide.forEach(x=>lin(nomIt(x.it), x.it.fecha&&x.it.tipo!=="cuota"?fCorta(x.it.fecha):'', plata(x.it.monto))); }
+  if (s.pagos.length) h+='<div class="vacio">Pagos del resumen anterior que figuran: '+s.pagos.map(p=>plata(Math.abs(p.monto||0))).join(", ")+' (no se cargan).</div>';
+  if (!s.faltan.length && !s.distinto.length && !s.noFigura.length && s.coincide.length) h+='<div class="vacio" style="color:var(--vtx)">Todo lo cargado coincide con el resumen.</div>';
+  h+='<div class="acc">'+(e?'<button class="btn" id="bRsAplicar">Aplicar lo marcado</button>':'')+'<button class="btn sec" data-cerrar="1">'+(e?'Descartar':'Cerrar')+'</button></div></div>';
+  $("hojaC").innerHTML=h;
+  $("hojaC").querySelectorAll("[data-rs]").forEach(c=>c.onchange=()=>{ const k=c.dataset.rs, v=c.checked;
+    if (k==="total") s.okTotal=v; else if (k==="prox") s.okProx=v; else { const arr={f:s.faltan,d:s.distinto,n:s.noFigura}[k[0]]; arr[+k.slice(1)].ok=v; } });
+  if ($("bRsAplicar")) $("bRsAplicar").onclick=aplicarResumen;
+}
+async function aplicarResumen(){
+  const s=RS, e=s.e, card=s.card; if (!e) return;
+  const cierreReal=s.cierre||e.cierre, mesSig=mesMas(e.mes,1);
+  const tipoCuota=/visa/i.test(card.concepto)?"Cuota Visa":"Cuota "+(/mp|mercado/i.test(norm(card.concepto))?"MP":corto(card.concepto));
+  cerrarHoja();
+  await conAviso("Aplicando el resumen…", async ()=>{
+    if (s.okTotal) await guardarAjuste(card.concepto, "Tarjeta", e.mes, {monto:s.total, fecha:s.vence||e.vence, nota:"Resumen real · cierra "+fCorta(cierreReal).slice(0,5)});
+    else if (s.vence && s.vence!==e.vence) await guardarAjuste(card.concepto, "Tarjeta", e.mes, {fecha:s.vence});
+    const cierreMov=async(mes,fecha)=>{ await leerTodo();
+      const ex=D.mov.filter(m=>(m.tipo==="Cierre"&&norm(m.concepto)===norm(card.concepto) || m.tipo==="Cierre Visa"&&/visa/i.test(card.concepto))&&m.mes===mes&&!m.anulado).pop();
+      if (ex){ if (ex.fecha!==fecha) await api.actualizar("Movimientos", ex.fila, filaMov(Object.assign({},ex,{fecha,creado:ahoraTxt()}))); }
+      else await api.agregar("Movimientos", filaMov({id:nuevoId(), fecha, concepto:card.concepto, tipo:"Cierre", monto:null, mes, pagado:false})); };
+    if (s.cierre && s.cierre!==e.cierre) await cierreMov(e.mes, s.cierre);
+    if (s.okProx){ if (s.proxCierre) await cierreMov(mesSig, s.proxCierre); if (s.proxVence){ await leerTodo(); await guardarAjuste(card.concepto, "Tarjeta", mesSig, {fecha:s.proxVence}); } }
+    let n=0;
+    for (const f of s.faltan){ if (!f.ok || f.it.monto===null) continue; const it=f.it;
+      const q=it.tipo==="cuota"&&it.cuota.match(/^(\d+)\/(\d+)$/);
+      if (q){ const a=+q[1], b=+q[2]; await api.agregar("Fijos", [it.concepto+" (cuota "+corto(card.concepto)+")", tipoCuota, it.monto, "", "'"+e.mes, "'"+mesMas(e.mes,b-a), "c"+a+"-"+b, "", norm(it.concepto)]); n++; continue; }
+      let fecha=it.fecha||cierreReal, nota="";
+      if (fecha<=e.cierreAnt || fecha>cierreReal){ nota="fecha real "+(it.fecha?fCorta(it.fecha).slice(0,5):"—"); fecha=cierreReal; }
+      await api.agregar("Movimientos", filaMov({id:nuevoId(), fecha, concepto:it.concepto, tipo:it.tipo==="impuesto"||it.tipo==="otro"?"Gasto":"Gasto", monto:it.monto, mes:fecha.slice(0,7), pagado:true, medio:card.concepto, nota:(nota?nota+" · ":"")+"del resumen"})); n++; }
+    for (const d of s.distinto){ if (!d.ok || d.c.k!=="g") continue; const mv=d.c.ref.mov; await leerTodo(); const m=D.mov.find(x=>x.id===mv.id); if (m) await api.actualizar("Movimientos", m.fila, filaMov(Object.assign({},m,{monto:d.it.monto,creado:ahoraTxt()}))); }
+    for (const x of s.noFigura){ if (!x.ok || x.c.k!=="g") continue; const mv=x.c.ref.mov; await leerTodo(); const m=D.mov.find(y=>y.id===mv.id);
+      if (m) await api.actualizar("Movimientos", m.fila, filaMov(Object.assign({},m,{fecha:addDays(cierreReal,1), nota:(m.nota?m.nota+" · ":"")+"compra "+fCorta(m.fecha).slice(0,5)+", no entró en el resumen", creado:ahoraTxt()}))); }
+  }, "Resumen aplicado");
+  $("inCarga").value=""; RS=null;
+}
+
 /* ===== Interpretación con Gemini ===== */
+function leerArchivo(file){
+  if (/pdf/i.test(file.type) || /\.pdf$/i.test(file.name||"")){
+    if (file.size>15e6) return Promise.reject(new Error("El PDF es muy grande (máximo 15 MB)"));
+    return new Promise((ok,mal)=>{ const fr=new FileReader(); fr.onerror=()=>mal(new Error("No se pudo leer el PDF")); fr.onload=()=>ok({data:String(fr.result).split(",")[1], mime:"application/pdf", nombre:file.name||""}); fr.readAsDataURL(file); });
+  }
+  return achicarFoto(file).then(data=>({data, mime:"image/jpeg", nombre:file.name||""}));
+}
 function achicarFoto(file){ return new Promise((ok,mal)=>{ const fr=new FileReader(); fr.onerror=()=>mal(new Error("No se pudo leer la foto"));
   fr.onload=()=>{ const im=new Image(); im.onerror=()=>mal(new Error("No se pudo abrir la foto")); im.onload=()=>{
-    const max=1400, k=Math.min(1,max/Math.max(im.width,im.height)); const c=document.createElement("canvas"); c.width=Math.round(im.width*k); c.height=Math.round(im.height*k);
+    const max=2000, k=Math.min(1,max/Math.max(im.width,im.height)); const c=document.createElement("canvas"); c.width=Math.round(im.width*k); c.height=Math.round(im.height*k);
     c.getContext("2d").drawImage(im,0,0,c.width,c.height); ok(c.toDataURL("image/jpeg",0.85).split(",")[1]); }; im.src=fr.result; }; fr.readAsDataURL(file); }); }
 function promptGemini(texto, imagen){
   const hoy=R.hoy;
@@ -917,20 +1048,21 @@ Ejemplos (hoy = ${hoy}):
 «cobré 40 mil de una changa» → {"accion":"ingreso","concepto":"Changa","tipo":"Cobro","monto":40000,"fecha":"${hoy}","medio":"","nota":""}
 (AAAA = el año que corresponda según hoy.) "lucas" = miles. Respondé siempre un único objeto JSON con las siete claves.
 
-${imagen? "Además hay una FOTO de un ticket, factura o comprobante. Leé el comercio (concepto, nombre corto), el TOTAL final pagado (monto), la fecha del ticket (fecha) y si figura pago con tarjeta de crédito (medio = la tarjeta; Visa → \"Visa Nación\"; Mercado Pago crédito → \"Tarjeta MP\"), débito, efectivo o Mercado Pago. Si es una factura de un servicio a pagar (luz, gas, agua, etc.), accion \"vencimiento\" con el total y la fecha de vencimiento. Si es un ticket de compra, accion \"gasto\". El texto, si hay, completa o corrige lo de la foto.\n" : ""}Texto: «${texto||"(sin texto)"}»`;
+${imagen? "Además hay un ARCHIVO (foto o PDF) de un ticket, factura o comprobante. Leé el comercio (concepto, nombre corto), el TOTAL final pagado (monto), la fecha del ticket (fecha) y si figura pago con tarjeta de crédito (medio = la tarjeta; Visa → \"Visa Nación\"; Mercado Pago crédito → \"Tarjeta MP\"), débito, efectivo o Mercado Pago. Si es una factura de un servicio a pagar (luz, gas, agua, etc.), accion \"vencimiento\" con el total y la fecha de vencimiento. Si es un ticket de compra, accion \"gasto\". El texto, si hay, completa o corrige lo del archivo.\n\n"+promptResumen() : ""}Texto: «${texto||"(sin texto)"}»`;
 }
 async function interpretar(texto, imagen){
+  if (DEMO && imagen && (/resumen/i.test(texto) || /resumen/i.test(imagen.nombre||""))) return demoResumen(texto+" "+(imagen.nombre||""));
   if (DEMO) return imagen? {accion:"gasto",concepto:"Supermercado",tipo:"Comida",monto:45230,fecha:R.hoy,medio:"Mercado Pago",nota:""} : interpretarLocal(texto);
   const clave=String(cfgV("GeminiKey","")).trim(); const modelo=String(cfgV("Modelo","gemini-3.5-flash-lite")).trim();
   const gc={temperature:0,responseMimeType:"application/json"}; if (/^gemini-2\.5/.test(modelo)) gc.thinkingConfig={thinkingBudget:0};
-  const parts=[{text:promptGemini(texto,imagen)}]; if (imagen) parts.push({inline_data:{mime_type:"image/jpeg",data:imagen}});
+  const parts=[{text:promptGemini(texto,imagen)}]; if (imagen) parts.push({inline_data:{mime_type:imagen.mime||"image/jpeg",data:imagen.data||imagen}});
   const cuerpo={contents:[{role:"user",parts}], generationConfig:gc};
   const r=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(modelo)+":generateContent",{method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":clave},body:JSON.stringify(cuerpo)});
   if (!r.ok){ let m=""; try{ m=(await r.json()).error.message; }catch(e){} throw new Error("Gemini no respondió ("+r.status+") "+m); }
   const j=await r.json(); const t=j.candidates?.[0]?.content?.parts?.map(p=>p.text||"").join("")||"{}";
   let o=JSON.parse(t.replace(/^```json|```$/g,"").trim());
-  if (Array.isArray(o)) o=o[0]||{};
-  if (o && typeof o==="object" && !o.accion){ const k=Object.keys(o); if (k.length===1 && typeof o[k[0]]==="object") o=o[k[0]]; }
+  if (Array.isArray(o)) o=o.find(x=>x&&x.clase==="resumen")||o[0]||{};
+  if (o && typeof o==="object" && !o.accion && o.clase!=="resumen"){ const k=Object.keys(o); if (k.length===1 && typeof o[k[0]]==="object") o=o[k[0]]; }
   console.log("Gemini:", t);
   return o||{};
 }
@@ -950,12 +1082,13 @@ function interpretarLocal(t){ // solo para el modo demo
   const palabra=t.trim().split(/\s+/)[0]; return {accion:"gasto",concepto:palabra[0].toUpperCase()+palabra.slice(1),tipo:comida?"Comida":"Gasto",monto,fecha:R.hoy,medio:"Mercado Pago",nota:""};
 }
 async function cargar(imagen){
-  if (typeof imagen!=="string") imagen=null;
+  if (!imagen || typeof imagen!=="object" || !imagen.data) imagen=null;
   const texto=$("inCarga").value.trim(); if (!texto && !imagen) return;
   if (!DEMO && !String(cfgV("GeminiKey","")).trim()){ $("sKey").hidden=false; aviso("Falta la clave de Gemini",3000,true); return; }
-  aviso(imagen?"Leyendo el ticket…":"Interpretando…");
+  aviso(imagen?(imagen.mime==="application/pdf"?"Leyendo el PDF…":"Leyendo la foto…"):"Interpretando…");
   try{
     const r=await interpretar(texto, imagen);
+    if (r && r.clase==="resumen"){ avisoFin(); revisarResumen(r, texto); return; }
     if (!r.concepto){ const c=conceptoLocal(texto); if (c) r.concepto=c; }
     if (/^\s*(ya\s+)?cobr[eé]\s+(el\s+)?(sueldo|la\s+quincena)?\s*$/i.test(texto) || (/^\s*(ya\s+)?cobr[eé](?![a-z])/i.test(texto) && /sueldo|quincena/i.test(texto))) r.accion="cobro";
     if (r.accion==="cobro" && /efectivo/i.test(texto) && !r.monto){ const mm=norm(texto).match(/(\d[\d.,]*)\s*(mil|lucas|k)?/); if (mm){ let v=num(mm[1]); if (mm[2]) v*=1000; r.monto=v; } }
@@ -1069,7 +1202,7 @@ $("bLogin").onclick=()=>msalApp.loginRedirect({scopes:SCOPES, prompt:"select_acc
 document.addEventListener("keydown",e=>{ if (e.key==="Escape" && !$("velo").hidden) cerrarHoja(); });
 document.addEventListener("visibilitychange",()=>{ if (document.visibilityState==="visible"){ chequearVersion(); if (D && !DEMO) leerTodo().then(render).catch(()=>{}); } });
 setInterval(chequearVersion, 5*60*1000);
-$("inFoto").onchange=async e=>{ const f=e.target.files&&e.target.files[0]; e.target.value=""; if (!f) return; try{ aviso("Leyendo la foto…"); const img=await achicarFoto(f); await cargar(img); }catch(err){ aviso(err.message||String(err),5000,true); } };
+$("inFoto").onchange=async e=>{ const f=e.target.files&&e.target.files[0]; e.target.value=""; if (!f) return; try{ aviso("Leyendo el archivo…"); const arch=await leerArchivo(f); await cargar(arch); }catch(err){ aviso(err.message||String(err),5000,true); } };
 
 /* ===== Actualización de datos (una sola vez) ===== */
 const FIJOS_V2=[
