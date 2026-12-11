@@ -262,6 +262,8 @@ function cfgN(k,def){ const v=num(cfgV(k,null)); return v===null?def:v; }
 /* ===== Motor de cálculo ===== */
 function contarDia(m, wd){ let c=0; const n=diasMes(m); for(let d=1;d<=n;d++){ if (toD(m+"-"+pad(d)).getUTCDay()===wd) c++; } return c; }
 function montoTerapias(m){ return contarDia(m,2)*cfgN("TerapiaMartes",24000)+contarDia(m,3)*cfgN("TerapiaMiercoles",7500)+cfgN("Pileta",45000); }
+function feriados(){ return String(cfgV("Feriados","")).split(/[\s,;]+/).map(parseFecha).filter(Boolean); }
+function habilAnterior(iso){ const fer=feriados(); let d=iso; for(let i=0;i<10;i++){ const w=toD(d).getUTCDay(); if (w===0||w===6||fer.includes(d)) d=addDays(d,-1); else break; } return d; }
 function inicioIso(){ return parseFecha(cfgV("Inicio","")) || hoyIso(); }
 
 function generar(hasta){
@@ -272,7 +274,8 @@ function generar(hasta){
       if (f.desde && m<f.desde) continue;
       if (f.hasta && m>f.hasta) continue;
       if (f.sin.includes(+m.slice(5,7))) continue;
-      const fecha=m+"-"+pad(Math.min(f.dia,diasMes(m)));
+      let fecha=m+"-"+pad(Math.min(f.dia,diasMes(m)));
+      if (f.tipo==="Cobro") fecha=habilAnterior(fecha);
       if (fecha<inicio||fecha>hasta) continue;
       const variable=f.regla==="variable";
       let monto=f.monto; if (f.regla==="terapias") monto=montoTerapias(m);
@@ -384,6 +387,10 @@ function htmlQ(q,i){
   const cls="q "+(q.estado==="cerrada"?"cerrada":q.color);
   let h='<div class="'+cls+'"><div class="cab" data-q="'+k+'"><span class="n">'+titQ(q)+(q.estado==="cerrada"?" · cerrada":"")+'</span><span>'+(q.cobro?plata(q.cobro)+" ":"")+'<i class="ti ti-chevron-'+(abierta?"up":"down")+'"></i></span></div>';
   if (abierta){
+    for (const e of q.ev.filter(e=>e.tipo==="Cobro")){
+      h+='<div class="it click" data-ev="'+esc(e.clave)+'"><i class="ti ti-cash" style="color:var(--azul);width:22px;text-align:center"></i>'+
+        '<span class="c">'+esc(e.concepto)+' <span class="sub">'+fCorta(e.fecha)+'</span></span><span class="tag t-Cobro">Cobro</span><span class="m" style="color:var(--azul)">+'+plata(e.monto).replace("$","$")+'</span></div>';
+    }
     if (!q.cuentas.length && !q.gastos.length) h+='<div class="vacio">Sin vencimientos</div>';
     for (const e of q.cuentas){
       const cl="it click"+(e.pagado?" pag":"");
@@ -429,9 +436,9 @@ function renderFicha(){
       campo("Tipo", '<select id="fTipo">'+TIPOS.map(t=>'<option'+(t===d.tipo?" selected":"")+'>'+t+'</option>').join("")+'</select>');
     }
     campo(F.accion==="saldo"?"Tenés hoy":"Monto", '<input id="fMonto" inputmode="decimal" value="'+(d.monto===null||d.monto===undefined?"":fmt2.format(d.monto))+'">');
-    if (F.accion!=="saldo") campo(F.accion==="gasto"?"Fecha":"Vence", inp("fFecha",d.fecha,"date"));
+    if (F.accion!=="saldo") campo(F.accion==="gasto"||F.accion==="ingreso"?"Fecha":(d.tipo==="Cobro"?"Fecha de cobro":"Vence"), inp("fFecha",d.fecha,"date"));
     if (F.accion!=="saldo") campo("Nota", inp("fNota",d.nota));
-    if (F.accion==="vencimiento"||F.accion==="editar") campo("Pagado", '<span class="chk"><input id="fPag" type="checkbox"'+(d.pagado?" checked":"")+'></span>');
+    if ((F.accion==="vencimiento"||F.accion==="editar") && d.tipo!=="Cobro") campo("Pagado", '<span class="chk"><input id="fPag" type="checkbox"'+(d.pagado?" checked":"")+'></span>');
   } else {
     if (F.accion==="saldo"){ campo("Tenés hoy", plata(d.monto)); campo("Fecha", fLarga(d.fecha)); }
     else if (F.accion==="ingreso"){
@@ -446,6 +453,13 @@ function renderFicha(){
       if (d.nota && norm(d.nota)!==norm(d.concepto)) campo("Nota", esc(d.nota));
     } else {
       const e=evDe(d.concepto,d.mes);
+      if (d.tipo==="Cobro"){
+        campo("Mes", mesTxt(d.mes));
+        campo("Monto", plata(d.monto));
+        let ft=fLarga(d.fecha); if (F.ev && F.ev.fecha!==d.fecha) ft+=' <span class="sub am">(antes '+fCorta(F.ev.fecha)+')</span>';
+        campo("Fecha de cobro", ft);
+        if (d.nota && norm(d.nota)!==norm(d.concepto)) campo("Nota", esc(d.nota));
+      } else {
       campo("Mes", mesTxt(d.mes));
       let mt=d.monto===null?'<span class="am">Sin monto</span>':plata(d.monto);
       if (e && e.monto!==null && d.monto!==null && Math.round(e.monto)!==Math.round(d.monto) && F.accion!=="editar") mt+=' <span class="sub am">(antes '+plata(e.monto)+')</span>';
@@ -457,6 +471,7 @@ function renderFicha(){
       const f=buscarFijo(d.concepto);
       if (f && F.accion==="vencimiento" && d.monto!==null && f.regla!=="variable" && f.regla!=="terapias" && Math.round(f.monto||0)!==Math.round(d.monto))
         campo("Desde este mes en adelante", '<span class="chk"><input id="fAdel" type="checkbox"'+(d.adelante?" checked":"")+'></span>');
+      }
     }
   }
   let acc;
@@ -516,7 +531,11 @@ async function guardarFicha(){
       const f=buscarFijo(d.concepto);
       const montoGuardar = (ev && ev.fijo && !ev.mov && d.monto!==null && Math.round(d.monto)===Math.round(ev.monto??-1) && ev.fijo.regla!=="variable") ? null : d.monto;
       await guardarAjuste(d.concepto, f?f.tipo:d.tipo, f?d.mes:mesOrig, {fecha:d.fecha, monto:montoGuardar, pagado:!!d.pagado, nota:d.nota, tipo:f?f.tipo:d.tipo});
-      if (d.adelante && f && d.monto!==null && f.regla!=="variable" && f.regla!=="terapias"){
+      if (ev && ev.tipo==="Cobro" && ev.fijo && d.fecha!==ev.fecha){
+        const otros=R.ev.filter(o=>o!==ev && o.tipo==="Cobro" && o.fijo && o.fecha===ev.fecha);
+        for (const o of otros){ await leerTodo(); await guardarAjuste(o.concepto, o.tipo, o.mes, {fecha:d.fecha, monto:o.mov?o.mov.monto:null}); }
+      }
+      if (d.adelante && f && d.monto!==null && f.regla!=="variable" && f.regla!=="terapias" && f.tipo!=="Cobro"){
         const previos=R.ev.filter(e=>e.fijo===f && e.mes<d.mes && (!e.mov || e.mov.monto===null));
         for (const e of previos){ await leerTodo(); await guardarAjuste(e.concepto, e.tipo, e.mes, {fecha:e.fecha, monto:e.monto, pagado:e.pagado}); }
         await api.celda("Fijos","C"+f.fila,d.monto);
@@ -560,7 +579,7 @@ Frases ya corregidas por la persona:
 ${al||"- (ninguna)"}
 
 Devolvé solo un JSON con estas claves:
-- accion: "vencimiento" (un pago a vencer, o el monto o la fecha de un concepto), "gasto" (algo que ya gastó en el día a día), "pagado" (avisa que ya pagó un vencimiento), "saldo" (dice cuánta plata tiene ahora), "ingreso" (cobró algo extra fuera del sueldo).
+- accion: "vencimiento" (un pago a vencer, o el monto o la fecha de un concepto), "gasto" (algo que ya gastó en el día a día), "pagado" (avisa que ya pagó un vencimiento), "saldo" (dice cuánta plata tiene ahora), "cobro" (avisa que cobró el sueldo o la quincena, o cuándo lo va a cobrar), "ingreso" (cobró algo extra fuera del sueldo).
 - concepto: si corresponde a un concepto de las listas, escribilo exactamente igual; si no, un nombre corto con mayúscula inicial.
 - tipo: uno de Fijo, Servicio, Tarjeta, Crédito, Comida, Gasto, Cobro. Súper, supermercado, verdulería, carnicería, panadería, almacén, fiambrería, comida → Comida. Otros gastos del día → Gasto.
 - monto: número en pesos o null. "66mil" = 66000; "1,2 millones" = 1200000; "66.955" = 66955; "66955,50" = 66955.5.
@@ -576,6 +595,7 @@ Ejemplos (hoy = ${hoy}):
 «súper 23500» → {"accion":"gasto","concepto":"Súper","tipo":"Comida","monto":23500,"fecha":"${hoy}","medio":"Mercado Pago","nota":""}
 «nafta 30 lucas» → {"accion":"gasto","concepto":"Nafta","tipo":"Gasto","monto":30000,"fecha":"${hoy}","medio":"Mercado Pago","nota":""}
 «tengo 180 mil» → {"accion":"saldo","concepto":"","tipo":"Gasto","monto":180000,"fecha":"${hoy}","medio":"","nota":""}
+«cobré el sueldo» → {"accion":"cobro","concepto":"Sueldo","tipo":"Cobro","monto":null,"fecha":"${hoy}","medio":"","nota":""}
 «cobré 40 mil de una changa» → {"accion":"ingreso","concepto":"Changa","tipo":"Cobro","monto":40000,"fecha":"${hoy}","medio":"","nota":""}
 (AAAA = el año que corresponda según hoy.) "lucas" = miles. Respondé siempre un único objeto JSON con las siete claves.
 
@@ -612,9 +632,18 @@ async function cargar(){
   try{
     const r=await interpretar(texto);
     if (!r.concepto){ const c=conceptoLocal(texto); if (c) r.concepto=c; }
+    if (/^\s*(ya\s+)?cobr[eé]\s+(el\s+)?(sueldo|la\s+quincena)?\s*$/i.test(texto) || (/^\s*(ya\s+)?cobr[eé]\b/i.test(texto) && /sueldo|quincena/i.test(texto))) r.accion="cobro";
     if (/^\s*(ya\s+)?pagu[eé]\b/i.test(texto)) r.accion="pagado";
     else if (/^\s*tengo\b/i.test(texto)) r.accion="saldo";
     if (!r.accion && r.concepto && buscarFijo(r.concepto)) r.accion="vencimiento";
+    if (r.accion==="cobro"){
+      const fecha=parseFecha(r.fecha)||R.hoy;
+      const cand=R.ev.filter(e=>e.tipo==="Cobro"&&e.fijo&&/sueldo/i.test(e.concepto)&&Math.abs(diffDays(fecha,e.fecha))<=12).sort((a,b)=>Math.abs(diffDays(fecha,a.fecha))-Math.abs(diffDays(fecha,b.fecha)));
+      if (!cand.length){ aviso("No encontramos un cobro de sueldo cerca de esa fecha",3500,true); return; }
+      const e=cand[0];
+      F={accion:"editar", d:{concepto:e.concepto, tipo:"Cobro", monto:r.monto?Number(r.monto):e.monto, fecha, mes:e.mes, medio:"", nota:"", pagado:false}, ev:e, editando:false};
+      avisoFin(); renderFicha(); $("ficha").scrollIntoView({behavior:"smooth",block:"nearest"}); return;
+    }
     const accion=["vencimiento","gasto","pagado","saldo","ingreso"].includes(r.accion)?r.accion:"gasto";
     let fecha=parseFecha(r.fecha)||R.hoy;
     let tipo=TIPOS.includes(r.tipo)?r.tipo:(accion==="gasto"?"Gasto":"Fijo");
