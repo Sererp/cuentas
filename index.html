@@ -733,6 +733,9 @@ async function arrancar(){
     }
     aviso("Leyendo el Excel…");
     await leerTodo();
+    if (!D.cfg.Feriados){
+      try{ await api.agregar("Config",["Feriados","'25/12/2026, 01/01/2027, 08/02/2027, 09/02/2027, 24/03/2027, 26/03/2027, 02/04/2027, 01/05/2027, 25/05/2027, 20/06/2027, 09/07/2027, 08/12/2027, 25/12/2027"]); await leerTodo(); }catch(e){}
+    }
     $("sApp").hidden=false; render(); avisoFin();
     if (!DEMO && !String(cfgV("GeminiKey","")).trim()) $("sKey").hidden=false;
   }catch(e){ aviso(e.message||String(e),8000,true); }
