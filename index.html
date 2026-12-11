@@ -155,7 +155,7 @@ main{max-width:1180px;margin:0 auto;padding:10px}
 <script>
 "use strict";
 /* ===== Configuración fija (se completa con los datos de Azure) ===== */
-const VERSION = "11/12 17:53";
+const VERSION = "11/12 17:55";
 const CLIENT_ID = "cd68d38c-edf3-4380-b4a1-5e6ef1c427e4";
 const TENANT_ID = "2469bb2f-4f26-4959-ba53-73bfb205d531";
 const RUTA_EXCEL = "/Personal/Cuentas.xlsx";
@@ -630,7 +630,7 @@ function render(){
   $("lLibre").textContent="Podés gastar libre";
   $("vLibre").textContent=plata(R.libre);
   $("boxLibre").classList.toggle("rojo", R.libre<0);
-  $("sLibre").textContent= R.libre<0 && R.qa && R.qa.libreHasta ? "no alcanza para los pagos hasta el "+fCorta(R.qa.libreHasta.fin).slice(0,5) : "";
+  $("sLibre").textContent= R.qa && R.qa.libreHasta ? (R.libre<0 ? "no alcanza para los pagos hasta el "+fCorta(R.qa.libreHasta.fin) : "hasta el "+fCorta(R.qa.libreHasta.fin)) : "";
   $("avisos").innerHTML=htmlAvisos();
   $("colIzq").innerHTML=htmlActual();
   $("colDer").innerHTML=htmlProximas()+htmlTarjetas();
