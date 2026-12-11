@@ -356,7 +356,7 @@ function generar(hasta){
         creado:ov?ov.creado:"", visa:true, detalle:{cuotas, consumos}});
     }
   }
-  return todos.concat(sueltos.filter(e=>e.fecha>=inicio&&e.fecha<=hasta));
+  return todos.filter(e=>e.fecha>=inicio&&e.fecha<=hasta).concat(sueltos.filter(e=>e.fecha>=inicio&&e.fecha<=hasta));
 }
 function fase(e){ if (e.tipo==="Cobro") return 0; if (e.gasto||e.tipo==="Saldo") return 2; return e.pagado?1:3; }
 function ordenar(ev){ return ev.slice().sort((a,b)=> a.fecha<b.fecha?-1:a.fecha>b.fecha?1: fase(a)-fase(b) || (fase(a)===2? String(a.creado).localeCompare(String(b.creado)):0)); }
@@ -902,6 +902,20 @@ async function migrarV2(){
   await leerTodo();
 }
 
+async function migrarV3(){
+  if (num(cfgV("DatosVersion",0))>=3) return;
+  aviso("Ordenando el Excel…");
+  const vistos=new Set();
+  for (const m of D.mov.slice().sort((x,y)=>x.fila-y.fila)){
+    if (m.anulado) continue;
+    const k=[m.fecha,norm(m.concepto),m.tipo,m.monto,m.mes,norm(m.medio)].join("|");
+    if (vistos.has(k) && /[ABCD]$/.test(m.id)) await api.actualizar("Movimientos", m.fila, filaMov(Object.assign({},m,{anulado:true,creado:m.creado})));
+    else vistos.add(k);
+  }
+  await api.agregar("Config",["DatosVersion",3]);
+  await leerTodo();
+}
+
 /* ===== Arranque ===== */
 async function arrancar(){
   try{
@@ -914,6 +928,7 @@ async function arrancar(){
     aviso("Leyendo el Excel…");
     await leerTodo();
     await migrarV2();
+    await migrarV3();
     if (!D.cfg.Feriados){
       try{ await api.agregar("Config",["Feriados","'25/12/2026, 01/01/2027, 08/02/2027, 09/02/2027, 24/03/2027, 26/03/2027, 02/04/2027, 01/05/2027, 25/05/2027, 20/06/2027, 09/07/2027, 08/12/2027, 25/12/2027"]); await leerTodo(); }catch(e){}
     }
