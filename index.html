@@ -59,6 +59,9 @@ main{max-width:1180px;margin:0 auto;padding:10px}
 .pie{display:flex;justify-content:space-between;padding:9px 12px;font-size:14px;background:var(--vbg);color:var(--vtx)}
 .bloque.amarillo .pie{background:var(--abg);color:var(--atx)}.bloque.rojo .pie{background:var(--rbg);color:var(--rtx)}.bloque.neutro .pie{background:#f1f3f5;color:var(--gris)}
 .pie b{font-weight:600}
+.pie.cuenta{display:block;padding:0 12px 10px;font-size:12.5px;margin-top:-4px}
+.pie.cuenta .cu{display:flex;justify-content:space-between;gap:10px;padding:2px 0;opacity:.9}
+.pie.cuenta .cu span:last-child{white-space:nowrap;font-variant-numeric:tabular-nums}
 .lin{display:flex;align-items:center;gap:8px;padding:9px 12px;border-bottom:1px solid var(--linea);font-size:14px;cursor:pointer;border-left:4px solid var(--vbr);background:#fff}
 .lin.amarillo{border-left-color:var(--abr)}.lin.rojo{border-left-color:var(--rbr)}.lin .c{flex:1}.lin .m{font-weight:600;white-space:nowrap}
 .lin .m.am{color:var(--atx)}.lin .m.ro{color:var(--rtx)}
@@ -152,7 +155,7 @@ main{max-width:1180px;margin:0 auto;padding:10px}
 <script>
 "use strict";
 /* ===== Configuración fija (se completa con los datos de Azure) ===== */
-const VERSION = "11/12 16:21";
+const VERSION = "11/12 17:44";
 const CLIENT_ID = "cd68d38c-edf3-4380-b4a1-5e6ef1c427e4";
 const TENANT_ID = "2469bb2f-4f26-4959-ba53-73bfb205d531";
 const RUTA_EXCEL = "/Personal/Cuentas.xlsx";
@@ -536,8 +539,17 @@ function cuerpoQ(q, actual){
   return h;
 }
 function pieQ(q){
-  const det = q.comprometido>0 && q.libreHasta ? 'Vas a tener '+plata(q.saldoFin)+' · '+plata(q.comprometido)+' son para pagar hasta el '+fCorta(q.libreHasta.fin) : 'Vas a tener '+plata(q.saldoFin)+' al '+fCorta(q.fin);
-  return '<div class="pie"><span>Te queda libre<span class="tot">'+det+'</span></span><b style="font-size:16px">'+plata(q.libre)+'</b></div>';
+  const fila=(t,m)=>'<div class="cu"><span>'+t+'</span><span>'+m+'</span></div>';
+  const neg=v=>'−'+plata(Math.abs(v));
+  let det='';
+  if (q.estado==="actual"){
+    det+=fila("Tenés hoy", plata(R.balHoy));
+    if (q.reserva) det+=fila("Comida hasta el "+fCorta(q.fin).slice(0,5), neg(q.reserva));
+    const resto=q.saldoFin-(R.balHoy-(q.reserva||0));
+    if (Math.round(resto)) det+=fila((resto<0?"Pagos":"Cobros y pagos")+" que faltan hasta el "+fCorta(q.fin).slice(0,5), (resto<0?neg(resto):'+'+plata(resto)));
+  } else det+=fila("Al "+fCorta(q.fin).slice(0,5)+" vas a tener", plata(q.saldoFin));
+  if (q.comprometido>0 && q.libreHasta) det+=fila("Guardar para pagos hasta el "+fCorta(q.libreHasta.fin).slice(0,5), neg(q.comprometido));
+  return '<div class="pie"><span>Te queda libre</span><b style="font-size:16px">'+plata(q.libre)+'</b></div><div class="pie cuenta">'+det+'</div>';
 }
 function colorQ(q){ return q.color||"verde"; }
 function htmlActual(){
@@ -710,7 +722,6 @@ function renderFicha(){
     }
     else if (F.accion==="ingreso"){
       campo("Fecha", d.fecha===R.hoy?"Hoy, "+fCorta(d.fecha):fCorta(d.fecha)); campo("Monto", plata(d.monto)); if (/efectivo/i.test(d.medio||"")) campo("Dónde","Efectivo");
-      campo("Libre hasta el cobro", 'Pasa a '+plata(R.libre+(d.monto||0)));
       if (d.nota && norm(d.nota)!==norm(d.concepto)) campo("Nota", esc(d.nota));
     }
     else if (F.accion==="gasto"){
@@ -718,7 +729,6 @@ function renderFicha(){
       const tm=tarjetaDeMedio(d.medio);
       if (tm){ const v=R.ev.find(e=>e.visa&&e.card===tm&&d.fecha>e.cierreAnt&&d.fecha<=e.cierre); campo("Va a", esc(corto(tm.concepto))+(v?" · resumen "+MESES[+v.mes.slice(5,7)-1]+" (vence "+fCorta(v.vence)+")":" · próximo resumen")); }
       else if (d.tipo==="Comida" && R.qa && d.fecha===R.hoy){ const quedan=Math.max(0,R.reserva-(d.monto||0)); campo("Comida hasta el "+fCorta(R.qa.fin), '<span style="color:var(--vtx)">Quedan '+plata(quedan)+' de '+plata(R.reserva)+'</span>'); }
-      else campo("Libre hasta el cobro", 'Quedan '+plata(R.libre-(d.monto||0)));
       if (d.nota && norm(d.nota)!==norm(d.concepto)) campo("Nota", esc(d.nota));
     } else {
       const e=evDe(d.concepto,d.mes);
