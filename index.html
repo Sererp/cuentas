@@ -34,6 +34,11 @@ main{max-width:1180px;margin:0 auto;padding:10px}
 .tile.lib.rojo{background:var(--rbg);color:var(--rtx);border-top-color:var(--rbr)}.tile.lib.rojo .l,.tile.lib.rojo .s{color:var(--rtx)}
 .carga{background:#fff;border:1px solid #bcd8ec;border-radius:8px;display:flex;align-items:center;gap:6px;padding:5px 5px 5px 12px;margin-bottom:12px}
 .carga textarea{flex:1;border:0;outline:0;font:inherit;font-size:16px;line-height:1.35;color:var(--pizarra);background:transparent;min-width:0;resize:none;overflow:hidden;padding:6px 0;max-height:120px}
+.carga{position:relative}
+#menuAdj{position:absolute;right:6px;top:calc(100% + 4px);z-index:20;background:#fff;border:1px solid #bcd8ec;border-radius:8px;box-shadow:0 6px 18px rgba(16,24,40,.15);display:flex;flex-direction:column;min-width:210px;overflow:hidden}
+#menuAdj[hidden]{display:none}
+#menuAdj button{background:#fff;border:0;border-bottom:1px solid var(--linea);font:inherit;font-size:15px;text-align:left;padding:12px 14px;color:var(--pizarra);cursor:pointer}
+#menuAdj button:last-child{border-bottom:0}
 .carga .mic{background:transparent;border:0;color:var(--azul);font-size:22px;padding:4px 8px;cursor:pointer}
 .btn{background:var(--marino);color:#fff;border:1px solid var(--marino);border-radius:6px;padding:8px 14px;font-size:14px}
 .btn.sec{background:#fff;color:var(--marino)}.btn.peligro{background:#fff;color:var(--rtx);border-color:var(--rtx)}.btn.mini{padding:3px 9px;font-size:12px}
@@ -141,7 +146,7 @@ main{max-width:1180px;margin:0 auto;padding:10px}
     </div>
     <div class="carga">
       <textarea id="inCarga" rows="1" placeholder="Gasto, pago o vencimiento" autocomplete="off" enterkeyhint="send"></textarea>
-      <button class="mic" id="bFoto" type="button" title="Foto o PDF: ticket, factura o resumen de tarjeta">📎</button><input type="file" id="inFoto" accept="image/*,application/pdf" hidden>
+      <button class="mic" id="bFoto" type="button" title="Foto o PDF: ticket, factura o resumen de tarjeta">📎</button><div id="menuAdj" hidden></div><input type="file" id="inFoto" accept="image/*,application/pdf" hidden>
       <button class="btn" id="bCargar">Cargar</button>
     </div>
     <div class="cols">
@@ -155,7 +160,7 @@ main{max-width:1180px;margin:0 auto;padding:10px}
 <script>
 "use strict";
 /* ===== Configuración fija (se completa con los datos de Azure) ===== */
-const VERSION = "11/12 19:39";
+const VERSION = "11/12 19:44";
 const CLIENT_ID = "cd68d38c-edf3-4380-b4a1-5e6ef1c427e4";
 const TENANT_ID = "2469bb2f-4f26-4959-ba53-73bfb205d531";
 const RUTA_EXCEL = "/Personal/Cuentas.xlsx";
@@ -678,25 +683,34 @@ function abrirHoja(){ $("velo").hidden=false; document.body.style.overflow="hidd
 })();
 let CAM=null;
 function pararCamara(){ if (CAM){ CAM.getTracks().forEach(t=>t.stop()); CAM=null; } }
-function menuAdjunto(){
-  MODO="adjunto"; F=null;
-  $("hojaC").innerHTML='<div class="ficha"><div class="tope"><div class="cab"><span class="n">Adjuntar</span><button class="btn sec mini" data-cerrar="1">Cerrar</button></div></div>'+
-    '<div class="acc" style="flex-direction:column;align-items:stretch">'+
-    (navigator.mediaDevices&&navigator.mediaDevices.getUserMedia?'<button class="btn" id="bCam">Sacar foto</button>':'')+
-    '<button class="btn sec" id="bArch">Elegir foto o PDF</button></div></div>';
-  abrirHoja();
-  if ($("bCam")) $("bCam").onclick=abrirCamara;
-  $("bArch").onclick=()=>{ cerrarHoja(); $("inFoto").click(); };
+function menuAdjunto(ev){
+  if (ev) ev.stopPropagation();
+  const m=$("menuAdj"); if (!m.hidden){ m.hidden=true; return; }
+  m.innerHTML=(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia?'<button type="button" id="bCam">📷 Sacar foto</button>':'')+'<button type="button" id="bArch">📄 Elegir foto o PDF</button>';
+  m.hidden=false;
+  if ($("bCam")) $("bCam").onclick=()=>{ m.hidden=true; MODO="camara"; F=null; abrirHoja(); abrirCamara(); };
+  $("bArch").onclick=()=>{ m.hidden=true; $("inFoto").click(); };
 }
+document.addEventListener("click",e=>{ const m=$("menuAdj"); if (m && !m.hidden && !e.target.closest("#menuAdj,#bFoto")) m.hidden=true; });
 async function abrirCamara(){
   MODO="camara";
   $("hojaC").innerHTML='<div class="ficha"><div class="tope"><div class="cab"><span class="n">Sacar foto</span><button class="btn sec mini" data-cerrar="1">Cerrar</button></div></div>'+
-    '<div style="background:#000;text-align:center"><video id="vCam" autoplay playsinline muted style="width:100%;max-height:60vh;display:block"></video></div>'+
+    '<div style="background:#000;text-align:center"><video id="vCam" autoplay playsinline muted style="width:100%;max-height:62vh;aspect-ratio:3/4;object-fit:contain;display:block;margin:auto"></video></div>'+
     '<div class="acc"><button class="btn" id="bCapt">Capturar</button></div></div>';
+  const pedir=id=>navigator.mediaDevices.getUserMedia({audio:false, video: Object.assign({width:{ideal:1600}, height:{ideal:1200}, aspectRatio:{ideal:4/3}}, id?{deviceId:{exact:id}}:{facingMode:{ideal:"environment"}})});
+  let traseras=[];
   try{
-    CAM=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"}, width:{ideal:1920}, height:{ideal:1080}}, audio:false});
+    CAM=await pedir(localStorage.getItem("fin_cam")||null).catch(()=>pedir(null));
+    // elegir la cámara principal (no la gran angular): en Android la principal suele ser la trasera de número más bajo
+    const devs=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==="videoinput");
+    traseras=devs.filter(d=>/back|rear|trasera|environment/i.test(d.label)).sort((a,b)=>(+((a.label.match(/\d+/)||[99])[0]))-(+((b.label.match(/\d+/)||[99])[0])));
+    const actual=CAM.getVideoTracks()[0].getSettings().deviceId;
+    if (!localStorage.getItem("fin_cam") && traseras.length && traseras[0].deviceId!==actual){ pararCamara(); CAM=await pedir(traseras[0].deviceId); }
     $("vCam").srcObject=CAM;
   }catch(e){ cerrarHoja(); aviso("No se pudo abrir la cámara. Usá «Elegir foto o PDF».",5000,true); return; }
+  if (traseras.length>1){ const b=document.createElement("button"); b.className="btn sec"; b.textContent="Cambiar cámara"; $("bCapt").after(b);
+    b.onclick=async()=>{ const act=CAM.getVideoTracks()[0].getSettings().deviceId; const i=traseras.findIndex(d=>d.deviceId===act); const sig=traseras[(i+1)%traseras.length];
+      pararCamara(); try{ CAM=await pedir(sig.deviceId); $("vCam").srcObject=CAM; try{ localStorage.setItem("fin_cam",sig.deviceId); }catch(e){} }catch(e){ aviso("No se pudo cambiar de cámara",3000,true); } }; }
   $("bCapt").onclick=()=>{
     const v=$("vCam"); if (!v.videoWidth) return;
     const max=2000, k=Math.min(1,max/Math.max(v.videoWidth,v.videoHeight));
