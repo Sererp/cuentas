@@ -131,7 +131,7 @@ main{max-width:1100px;margin:0 auto;padding:12px}
 <script>
 "use strict";
 /* ===== Configuración fija (se completa con los datos de Azure) ===== */
-const VERSION = "11/12 14:25";
+const VERSION = "11/12 14:55";
 const CLIENT_ID = "cd68d38c-edf3-4380-b4a1-5e6ef1c427e4";
 const TENANT_ID = "2469bb2f-4f26-4959-ba53-73bfb205d531";
 const RUTA_EXCEL = "/Personal/Cuentas.xlsx";
@@ -316,10 +316,10 @@ function generar(hasta){
   for (const mv of D.mov.slice().sort((a,b)=>a.fila-b.fila)){
     if (mv.tipo==="ComidaDiaria") continue;
     if (mv.tipo==="Cierre Visa" || mv.tipo==="Cierre"){ const c=mv.tipo==="Cierre Visa"? tarjetaDeTexto("visa") : esTarjeta(mv.concepto); if (c && !mv.anulado && mv.fecha) cierres[c.concepto][mv.mes||mesMas(mv.fecha.slice(0,7),1)]=mv; continue; }
-    if (mv.tipo==="Saldo"){ if(!mv.anulado && mv.fecha) sueltos.push({clave:"saldo|"+mv.id+"|"+mv.fila, concepto:"Saldo informado", tipo:"Saldo", fecha:mv.fecha, mes:mv.fecha.slice(0,7), monto:mv.monto, mov:mv, creado:mv.creado}); continue; }
+    if (mv.tipo==="Saldo"){ if(!mv.anulado && mv.fecha) sueltos.push({clave:"saldo|"+mv.id+"|"+mv.fila, concepto:"Saldo informado", tipo:"Saldo", fecha:mv.fecha, mes:mv.fecha.slice(0,7), monto:mv.monto, mov:mv, creado:mv.creado, medio:mv.medio}); continue; }
     const mes=mv.mes||(mv.fecha?mv.fecha.slice(0,7):""); const nc=norm(mv.concepto);
     const ct=esTarjeta(mv.concepto); if (ct && mv.tipo!=="Comida" && mv.tipo!=="Gasto"){ tov[ct.concepto][mes]=mv; continue; }
-    if (mv.tipo==="Anticipo"){ if (!mv.anulado && mv.fecha){ anticipos.push(mv); sueltos.push({clave:"mov|"+mv.id+"|"+mv.fila, concepto:mv.concepto||"Anticipo de sueldo", tipo:"Cobro", fecha:mv.fecha, mes, monto:mv.monto, mov:mv, fijo:null, creado:mv.creado, nota:mv.nota, anticipo:true}); } continue; }
+    if (mv.tipo==="Anticipo"){ if (!mv.anulado && mv.fecha){ anticipos.push(mv); sueltos.push({clave:"mov|"+mv.id+"|"+mv.fila, concepto:mv.concepto||"Anticipo de sueldo", tipo:"Cobro", fecha:mv.fecha, mes, monto:mv.monto, mov:mv, fijo:null, creado:mv.creado, nota:mv.nota, medio:mv.medio, anticipo:true}); } continue; }
     const e=porClave[nc+"|"+mes];
     if (e && mv.tipo!=="Comida" && mv.tipo!=="Gasto"){
       if (mv.anulado){ e.anulado=true; e.mov=mv; continue; }
@@ -384,6 +384,13 @@ function generar(hasta){
 function fase(e){ if (e.tipo==="Cobro" && e.fijo) return 0; if (e.tipo==="Cobro") return 2; if (e.gasto||e.tipo==="Saldo") return 2; return e.pagado?1:3; }
 function ordenar(ev){ return ev.slice().sort((a,b)=> a.fecha<b.fecha?-1:a.fecha>b.fecha?1: fase(a)-fase(b) || (fase(a)===2? String(a.creado).localeCompare(String(b.creado)):0)); }
 function aplicar(bal,e){ if (e.tipo==="Saldo") return e.monto??bal; if (e.enVisa) return bal; const m=e.monto||0; return e.tipo==="Cobro"?bal+m:bal-m; }
+function esEfectivo(e){ return /efectivo/i.test(norm(e.medio||"")); }
+function saldoHasta(ev,fecha){ let c=0, x=0;
+  for (const e of ev){ if (e.fecha>fecha) break;
+    if (e.tipo==="Saldo"){ if (esEfectivo(e)) x=e.monto??x; else c=e.monto??c; continue; }
+    if (e.enVisa) continue; const m=(e.monto||0)*(e.tipo==="Cobro"?1:-1);
+    if (esEfectivo(e)) x+=m; else c+=m; }
+  return {cuenta:c, efectivo:x, total:c+x}; }
 function esCuenta(e){ return !e.gasto && e.tipo!=="Cobro" && e.tipo!=="Saldo"; }
 
 function calcular(){
@@ -404,8 +411,7 @@ function calcular(){
     q.falta=q.cuentas.some(e=>e.falta);
     q.estado = q.fin<hoy ? "cerrada" : (q.inicio<=hoy ? "actual" : "futura");
   }
-  let bal=0; for (const e of ev){ if (e.fecha>hoy) break; bal=aplicar(bal,e); }
-  const balHoy=bal;
+  const sh=saldoHasta(ev,hoy); const balHoy=sh.total;
   const haySaldo=ev.some(e=>e.tipo==="Saldo"&&e.fecha<=hoy);
   const qi=Q.findIndex(q=>q.estado==="actual");
   const qa=Q[qi];
@@ -415,7 +421,7 @@ function calcular(){
   const horizonte = Q[qi+1]? Q[qi+1].fin : (qa?qa.fin:hoy);
   let p=balHoy-reserva, minimo=p;
   for (const q of Q){
-    if (q.estado==="cerrada"){ let b=0; for (const e of ev){ if (e.fecha>q.fin) break; b=aplicar(b,e);} q.saldoFin=b; continue; }
+    if (q.estado==="cerrada"){ q.saldoFin=saldoHasta(ev,q.fin).total; continue; }
     let comidaPend = q.estado==="futura";
     for (const e of q.ev){
       if (e.fecha<=hoy) continue;
@@ -431,7 +437,7 @@ function calcular(){
   const proxCobro=cobros.find(d=>d>hoy);
   const montoProx=proxCobro? ev.filter(e=>e.tipo==="Cobro"&&e.fecha===proxCobro).reduce((s,e)=>s+(e.monto||0),0):0;
   const idx={}; ev.forEach(e=>{ idx[e.clave]=e; if (e.detalle) e.detalle.consumos.forEach(c=>idx[c.clave]=c); });
-  return {hoy, Q, balHoy, haySaldo, reserva, diasRest, libre:minimo, proxCobro, montoProx, qa, ev, idx};
+  return {hoy, Q, balHoy, sh, haySaldo, reserva, diasRest, libre:minimo, proxCobro, montoProx, qa, ev, idx};
 }
 
 /* ===== Pantalla ===== */
@@ -440,7 +446,7 @@ function render(){
   R=calcular();
   $("hoyTxt").textContent=fLarga(R.hoy)+" · v "+VERSION;
   $("vHoy").textContent=plata(R.balHoy);
-  $("sHoy").textContent=R.haySaldo?"":"Falta informar el saldo: escribí «tengo …»";
+  $("sHoy").textContent=!R.haySaldo?"Falta informar el saldo: escribí «tengo …»": (Math.round(R.sh.efectivo)!==0? "Cuenta "+plata(R.sh.cuenta)+" · Efectivo "+plata(R.sh.efectivo) : "");
   $("vCob").textContent=R.proxCobro?fCorta(R.proxCobro):"—";
   $("sCob").textContent=R.proxCobro?plata(R.montoProx):"";
   $("vLibre").textContent=plata(R.libre);
@@ -547,15 +553,16 @@ function renderFicha(){
     }
     campo(F.accion==="saldo"?"Tenés hoy":F.accion==="comida"?"Por día":"Monto", '<input id="fMonto" inputmode="decimal" value="'+(d.monto===null||d.monto===undefined?"":fmt2.format(d.monto))+'">');
     if (F.accion!=="saldo") campo(F.accion==="cierre"?"Cierra":F.accion==="comida"?"Desde":F.accion==="gasto"||F.accion==="ingreso"||F.accion==="anticipo"?"Fecha":(d.tipo==="Cobro"?"Fecha de cobro":"Vence"), inp("fFecha",d.fecha,"date"));
+    if (F.accion==="saldo"||F.accion==="ingreso"||F.accion==="anticipo") campo("Dónde", '<select id="fMedio">'+["Cuenta","Efectivo"].map(t=>'<option'+((t==="Efectivo")===/efectivo/i.test(d.medio||"")?" selected":"")+'>'+t+'</option>').join("")+'</select>');
     if (F.accion==="gasto") campo("Pago", '<select id="fMedio">'+["Mercado Pago","Efectivo","Débito"].concat(tarjetas().map(c=>c.concepto)).map(t=>'<option'+(norm(t)===norm(d.medio||"Mercado Pago")?" selected":"")+'>'+t+'</option>').join("")+'</select>');
     if (!["saldo","cierre","comida"].includes(F.accion)) campo("Nota", inp("fNota",d.nota));
     if ((F.accion==="vencimiento"||F.accion==="editar") && d.tipo!=="Cobro") campo("Pagado", '<span class="chk"><input id="fPag" type="checkbox"'+(d.pagado?" checked":"")+'></span>');
   } else {
-    if (F.accion==="saldo"){ campo("Tenés hoy", plata(d.monto)); campo("Fecha", fLarga(d.fecha)); }
+    if (F.accion==="saldo"){ campo(/efectivo/i.test(d.medio||"")?"Tenés en efectivo":"Tenés en la cuenta", plata(d.monto)); campo("Fecha", fLarga(d.fecha)); }
     else if (F.accion==="cierre"){ campo("Cierra", fLarga(d.fecha)); const ce=resumenDeCierre(d); campo("Resumen", ce?mesTxt(ce.mes)+" (vence "+fCorta(ce.vence)+")":mesTxt(mesMas(d.fecha.slice(0,7),1))); }
     else if (F.accion==="comida"){ campo("Por día", plata(d.monto)); campo("Desde", fLarga(d.fecha)); }
     else if (F.accion==="anticipo"){
-      campo("Fecha", d.fecha===R.hoy?"Hoy, "+fCorta(d.fecha):fCorta(d.fecha)); campo("Monto", plata(d.monto));
+      campo("Fecha", d.fecha===R.hoy?"Hoy, "+fCorta(d.fecha):fCorta(d.fecha)); campo("Monto", plata(d.monto)); if (/efectivo/i.test(d.medio||"")) campo("Dónde","Efectivo");
       const s=R.ev.filter(e=>e.tipo==="Cobro"&&e.fijo&&/^sueldo/i.test(e.concepto)&&e.fecha>d.fecha).sort((a,b)=>a.fecha<b.fecha?-1:1)[0];
       if (s) campo("Se descuenta del cobro", fCorta(s.fecha)+" → "+plata((s.monto||0)-(d.monto||0)));
     }
@@ -570,7 +577,7 @@ function renderFicha(){
       if (F.accion==="pagado"||d.pagado) campo("Estado", '<span style="color:var(--vtx)">Pagado</span>');
     }
     else if (F.accion==="ingreso"){
-      campo("Fecha", d.fecha===R.hoy?"Hoy, "+fCorta(d.fecha):fCorta(d.fecha)); campo("Monto", plata(d.monto));
+      campo("Fecha", d.fecha===R.hoy?"Hoy, "+fCorta(d.fecha):fCorta(d.fecha)); campo("Monto", plata(d.monto)); if (/efectivo/i.test(d.medio||"")) campo("Dónde","Efectivo");
       campo("Libre hasta el cobro", 'Pasa a '+plata(R.libre+(d.monto||0)));
       if (d.nota && norm(d.nota)!==norm(d.concepto)) campo("Nota", esc(d.nota));
     }
@@ -622,7 +629,7 @@ function leerCampos(){
   if ($("fMonto")) d.monto=num($("fMonto").value);
   if ($("fFecha")&&$("fFecha").value){ d.fecha=$("fFecha").value; d.mes=d.fecha.slice(0,7); }
   if ($("fNota")) d.nota=$("fNota").value.trim();
-  if ($("fMedio")) d.medio=$("fMedio").value;
+  if ($("fMedio")) d.medio=$("fMedio").value==="Cuenta"?"":$("fMedio").value;
   if ($("fPag")) d.pagado=$("fPag").checked;
   if ($("fAdel")) d.adelante=$("fAdel").checked;
 }
@@ -656,7 +663,7 @@ async function guardarFicha(){
   const accion=F.accion, texto=F.texto, conceptoIA=F.conceptoIA, ev=F.ev;
   await conAviso("Guardando en el Excel…", async ()=>{
     if (accion==="saldo"){
-      await api.agregar("Movimientos", filaMov({id:nuevoId(), fecha:d.fecha, concepto:"Saldo informado", tipo:"Saldo", monto:d.monto, mes:d.fecha.slice(0,7), pagado:true}));
+      await api.agregar("Movimientos", filaMov({id:nuevoId(), fecha:d.fecha, concepto:"Saldo informado", tipo:"Saldo", monto:d.monto, mes:d.fecha.slice(0,7), pagado:true, medio:/efectivo/i.test(d.medio||"")?"Efectivo":""}));
     } else if (accion==="cierre"){
       const card=esTarjeta(d.concepto)||tarjetaDeTexto("visa"); const ce=resumenDeCierre(d); const mes=ce?ce.mes:mesMas(d.fecha.slice(0,7),1);
       const ex=D.mov.filter(m=>(m.tipo==="Cierre"&&norm(m.concepto)===norm(card.concepto) || m.tipo==="Cierre Visa"&&/visa/i.test(card.concepto))&&m.mes===mes&&!m.anulado).pop();
@@ -665,9 +672,9 @@ async function guardarFicha(){
     } else if (accion==="comida"){
       await api.agregar("Movimientos", filaMov({id:nuevoId(), fecha:d.fecha, concepto:"Comida por día", tipo:"ComidaDiaria", monto:d.monto, mes:d.fecha.slice(0,7)}));
     } else if (accion==="anticipo"){
-      await api.agregar("Movimientos", filaMov({id:nuevoId(), fecha:d.fecha, concepto:"Anticipo de sueldo", tipo:"Anticipo", monto:d.monto, mes:d.fecha.slice(0,7), pagado:true, nota:d.nota}));
+      await api.agregar("Movimientos", filaMov({id:nuevoId(), fecha:d.fecha, concepto:"Anticipo de sueldo", tipo:"Anticipo", monto:d.monto, mes:d.fecha.slice(0,7), pagado:true, medio:/efectivo/i.test(d.medio||"")?"Efectivo":"", nota:d.nota}));
     } else if (accion==="gasto"||accion==="ingreso"){
-      await api.agregar("Movimientos", filaMov({id:nuevoId(), fecha:d.fecha, concepto:d.concepto, tipo:accion==="ingreso"?"Cobro":d.tipo, monto:d.monto, mes:d.fecha.slice(0,7), pagado:true, medio:accion==="gasto"?(d.medio||"Mercado Pago"):"", nota:d.nota}));
+      await api.agregar("Movimientos", filaMov({id:nuevoId(), fecha:d.fecha, concepto:d.concepto, tipo:accion==="ingreso"?"Cobro":d.tipo, monto:d.monto, mes:d.fecha.slice(0,7), pagado:true, medio:accion==="gasto"?(d.medio||"Mercado Pago"):(/efectivo/i.test(d.medio||"")?"Efectivo":""), nota:d.nota}));
     } else if (ev && ev.mov && !ev.fijo){
       const m=Object.assign({},ev.mov,{fecha:d.fecha, concepto:d.concepto, tipo:(ev.mov.tipo==="Anticipo"?"Anticipo":d.tipo), monto:d.monto, mes:d.mes, pagado:!!d.pagado, medio:d.medio||ev.mov.medio, nota:d.nota, creado:ahoraTxt()});
       await api.actualizar("Movimientos", ev.mov.fila, filaMov(m));
@@ -738,6 +745,7 @@ Devolvé solo un JSON con estas claves:
 - monto: número en pesos o null. "66mil" = 66000; "1,2 millones" = 1200000; "66.955" = 66955; "66955,50" = 66955.5.
 - fecha: YYYY-MM-DD. En gasto, saldo e ingreso, hoy salvo que diga otra fecha. En vencimiento y pagado, la fecha que diga; si no dice, el día de vencimiento del concepto en el próximo mes que corresponda. Fechas sin año: la más cercana a hoy.
 - Tarjetas de crédito: ${tarjetas().map(c=>c.concepto).join(", ")}. "la tarjeta" o "la Visa" sin más = "Visa Nación"; "la tarjeta de Mercado Pago", "la de MP" o "tarjeta MP" = "Tarjeta MP".
+- medio en saldo, ingreso y anticipo: "Efectivo" si dice efectivo; si no, "".
 - medio: en gastos, el nombre de la tarjeta si pagó con tarjeta de crédito ("Visa Nación" o "Tarjeta MP"); "Efectivo" si dice efectivo; "Débito" si dice débito; si no, "Mercado Pago" (plata de la cuenta). En lo demás "".
 - «la tarjeta vence …» es un vencimiento de esa tarjeta con esa fecha; «la tarjeta cierra …» es accion "cierre" con concepto = la tarjeta.
 - nota: texto corto con algo útil que haya dicho y no entre en lo anterior, sin repetir el concepto, o "".
@@ -816,7 +824,8 @@ async function cargar(){
     }
     if (["cierre","comida","anticipo"].includes(r.accion)){
       const fecha=parseFecha(r.fecha)||R.hoy; const monto=r.monto===null||r.monto===undefined||r.monto===""?null:Number(r.monto);
-      F={accion:r.accion, d:{concepto:r.accion==="anticipo"?"Anticipo de sueldo":r.accion==="cierre"?r.concepto:"", tipo:r.accion==="cierre"?"Tarjeta":r.accion==="comida"?"Comida":"Cobro", monto, fecha, mes:fecha.slice(0,7), medio:"", nota:r.nota||"", pagado:false}, texto, editando:false};
+      if (r.accion==="anticipo" && /efectivo/i.test(texto)) r.medio="Efectivo";
+      F={accion:r.accion, d:{concepto:r.accion==="anticipo"?"Anticipo de sueldo":r.accion==="cierre"?r.concepto:"", tipo:r.accion==="cierre"?"Tarjeta":r.accion==="comida"?"Comida":"Cobro", monto, fecha, mes:fecha.slice(0,7), medio:/efectivo/i.test(r.medio||"")?"Efectivo":"", nota:r.nota||"", pagado:false}, texto, editando:false};
       avisoFin(); renderFicha(); $("ficha").scrollIntoView({behavior:"smooth",block:"nearest"}); return;
     }
     const accion=["vencimiento","gasto","pagado","saldo","ingreso"].includes(r.accion)?r.accion:"gasto";
@@ -853,7 +862,8 @@ async function cargar(){
     if (accion==="gasto" && !d.medio) d.medio="Mercado Pago";
     F={accion:accion==="pagado"?"vencimiento":accion, d, texto, conceptoIA:d.concepto, ev, editando:false};
     if (accion==="pagado") F.accion="pagado";
-    if (accion==="saldo") d.fecha=R.hoy;
+    if (accion==="saldo"){ d.fecha=R.hoy; d.medio=/efectivo/i.test(texto)?"Efectivo":""; }
+    if (accion==="ingreso") d.medio=/efectivo/i.test(texto)||/efectivo/i.test(r.medio||"")?"Efectivo":"";
     avisoFin(); renderFicha();
     $("ficha").scrollIntoView({behavior:"smooth",block:"nearest"});
   }catch(e){ aviso(e.message||String(e),5000,true); }
