@@ -149,7 +149,7 @@ main{max-width:1180px;margin:0 auto;padding:10px}
 <script>
 "use strict";
 /* ===== Configuración fija (se completa con los datos de Azure) ===== */
-const VERSION = "11/12 16:00";
+const VERSION = "11/12 16:03";
 const CLIENT_ID = "cd68d38c-edf3-4380-b4a1-5e6ef1c427e4";
 const TENANT_ID = "2469bb2f-4f26-4959-ba53-73bfb205d531";
 const RUTA_EXCEL = "/Personal/Cuentas.xlsx";
@@ -511,7 +511,8 @@ function subTit(k,def,txt,der){ const a=abierto(k,def); return '<div class="sub-
 function cuerpoQ(q, actual){
   const k=q.inicio; let h="";
   const pend=q.cuentas.filter(e=>!e.pagado).sort((a,b)=>a.fecha<b.fecha?-1:1), pag=q.cuentas.filter(e=>e.pagado);
-  const cob=q.ev.filter(e=>e.tipo==="Cobro"||e.tipo==="Traspaso");
+  const yaCob=e=> e.fijo? e.fecha<R.hoy : e.fecha<=R.hoy;
+  const cobT=q.ev.filter(e=>e.tipo==="Cobro"||e.tipo==="Traspaso"), cob=cobT.filter(e=>!yaCob(e)), cobYa=cobT.filter(yaCob);
   const totPend=pend.reduce((s,e)=>s+(e.monto||0),0);
   h+=subTit("pp:"+k,true,"Para pagar ("+pend.length+")",plata(totPend));
   if (abierto("pp:"+k,true)) h+= pend.length? pend.map(filaPago).join("") : '<div class="vacio">Nada pendiente</div>';
@@ -524,7 +525,7 @@ function cuerpoQ(q, actual){
     h+='<div class="it"><span class="c">Comida, '+q.dias+' días</span><span class="m">'+plata(q.presupuesto)+'</span></div>';
   }
   if (q.gastos.length){ h+=subTit("ga:"+k,false,"Gastos ("+q.gastos.length+")",plata(q.gastos.reduce((s,e)=>s+(e.monto||0),0))); if (abierto("ga:"+k,false)) h+=q.gastos.slice().reverse().map(filaGasto).join(""); }
-  if (pag.length){ h+=subTit("pa:"+k,false,"Pagados ("+pag.length+")",plata(pag.reduce((s,e)=>s+(e.monto||0),0))); if (abierto("pa:"+k,false)) h+=pag.map(filaPago).join(""); }
+  if (pag.length||cobYa.length){ h+=subTit("pa:"+k,false,"Ya pagado o cobrado ("+(pag.length+cobYa.length)+")",""); if (abierto("pa:"+k,false)) h+=cobYa.map(filaCobro).join("")+pag.map(filaPago).join(""); }
   return h;
 }
 function pieQ(q){
