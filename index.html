@@ -90,6 +90,7 @@ main{max-width:1180px;margin:0 auto;padding:10px}
 .ficha .acc.tres{grid-template-columns:1fr 1fr 1fr}
 .ficha .chk{display:flex;align-items:center;justify-content:flex-end;gap:6px}.ficha .chk input{width:auto}
 .ficha .cab{cursor:default;border-radius:0}
+.hoja .tope{position:sticky;top:0;z-index:3;background:#fff;box-shadow:0 1px 0 var(--linea)}
 .mbus{display:flex;gap:8px;padding:10px 14px;border-bottom:1px solid var(--linea)}
 .mbus input,.mbus select{font:inherit;font-size:15px;padding:6px 8px;border:1px solid #c9d1d9;border-radius:6px;background:#fff}
 .mbus input{flex:1;min-width:0;width:auto!important;text-align:left!important}.mbus select{width:auto!important;flex:none;text-align:left!important}
@@ -148,7 +149,7 @@ main{max-width:1180px;margin:0 auto;padding:10px}
 <script>
 "use strict";
 /* ===== Configuración fija (se completa con los datos de Azure) ===== */
-const VERSION = "11/12 17:30";
+const VERSION = "11/12 17:45";
 const CLIENT_ID = "cd68d38c-edf3-4380-b4a1-5e6ef1c427e4";
 const TENANT_ID = "2469bb2f-4f26-4959-ba53-73bfb205d531";
 const RUTA_EXCEL = "/Personal/Cuentas.xlsx";
@@ -627,8 +628,8 @@ function renderMov(){
   const meses=[...new Set(lst.map(m=>(m.fecha||"").slice(0,7)).filter(Boolean))];
   const t=norm(movFiltro.t);
   const vis=lst.filter(m=>(!movFiltro.m||(m.fecha||"").startsWith(movFiltro.m))&&(!t||norm(m.concepto+" "+m.tipo+" "+m.medio+" "+m.nota).includes(t)));
-  let h='<div class="cab"><span class="n">Movimientos cargados</span><button class="btn sec mini" data-cerrar="1">Cerrar</button></div>';
-  h+='<div class="mbus"><input id="movT" placeholder="Buscar" value="'+esc(movFiltro.t)+'"><select id="movM"><option value="">Todos</option>'+meses.map(m=>'<option value="'+m+'"'+(m===movFiltro.m?" selected":"")+'>'+mesTxt(m)+'</option>').join("")+'</select></div>';
+  let h='<div class="tope"><div class="cab"><span class="n">Movimientos cargados</span><button class="btn sec mini" data-cerrar="1">Cerrar</button></div>';
+  h+='<div class="mbus"><input id="movT" placeholder="Buscar" value="'+esc(movFiltro.t)+'"><select id="movM"><option value="">Todos</option>'+meses.map(m=>'<option value="'+m+'"'+(m===movFiltro.m?" selected":"")+'>'+mesTxt(m)+'</option>').join("")+'</select></div></div>';
   h+=vis.map(m=>{ const k=claveMov(m); return '<div class="it'+(k?' click':'')+'"'+(k?' data-ev="'+esc(k)+'"':'')+'><span class="c">'+esc(m.concepto)+'<br><span class="d">'+(m.fecha?fCorta(m.fecha):"")+' · '+esc(m.tipo)+(m.medio?' · '+esc(m.medio):'')+(m.pagado&&!["Gasto","Comida","Saldo"].includes(m.tipo)?' · pagado':'')+'</span></span><span class="m">'+(m.monto===null?'<span class="sub">—</span>':plata(m.monto))+'</span></div>'; }).join("") || '<div class="vacio">Nada para mostrar</div>';
   h+='<div class="it"><span class="c sub">'+vis.length+' movimientos</span><button class="btn sec mini" id="bExcel2">Abrir Excel</button></div>';
   $("hojaC").innerHTML=h;
@@ -928,7 +929,7 @@ function revisarResumen(r, texto){
 }
 function chk(id,ok){ return '<input type="checkbox" data-rs="'+id+'"'+(ok?" checked":"")+' style="width:auto">'; }
 function renderResumen(){
-  const s=RS, e=s.e; let h='<div class="ficha"><div class="cab"><span class="n">Resumen · '+esc(corto(s.card.concepto))+(e?' · '+MESES[+e.mes.slice(5,7)-1]:'')+'</span><span class="tag t-Tarjeta">Revisión</span></div>';
+  const s=RS, e=s.e; let h='<div class="ficha"><div class="tope"><div class="cab"><span class="n">Resumen · '+esc(corto(s.card.concepto))+(e?' · '+MESES[+e.mes.slice(5,7)-1]:'')+'</span><button class="btn sec mini" data-cerrar="1">Cerrar</button></div></div>';
   if (!e) h+='<div class="vacio">Este resumen no coincide con ninguno de los que están en la cuenta (puede ser de un mes que ya pasó). Te muestro lo que leí, pero no hay nada para actualizar.</div>';
   h+='<table>';
   const fila=(a,b)=>{ h+='<tr><td>'+a+'</td><td>'+b+'</td></tr>'; };
