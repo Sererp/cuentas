@@ -358,7 +358,7 @@ function generar(hasta){
   }
   return todos.filter(e=>e.fecha>=inicio&&e.fecha<=hasta).concat(sueltos.filter(e=>e.fecha>=inicio&&e.fecha<=hasta));
 }
-function fase(e){ if (e.tipo==="Cobro") return 0; if (e.gasto||e.tipo==="Saldo") return 2; return e.pagado?1:3; }
+function fase(e){ if (e.tipo==="Cobro" && e.fijo) return 0; if (e.tipo==="Cobro") return 2; if (e.gasto||e.tipo==="Saldo") return 2; return e.pagado?1:3; }
 function ordenar(ev){ return ev.slice().sort((a,b)=> a.fecha<b.fecha?-1:a.fecha>b.fecha?1: fase(a)-fase(b) || (fase(a)===2? String(a.creado).localeCompare(String(b.creado)):0)); }
 function aplicar(bal,e){ if (e.tipo==="Saldo") return e.monto??bal; if (e.enVisa) return bal; const m=e.monto||0; return e.tipo==="Cobro"?bal+m:bal-m; }
 function esCuenta(e){ return !e.gasto && e.tipo!=="Cobro" && e.tipo!=="Saldo"; }
