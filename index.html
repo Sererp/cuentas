@@ -567,8 +567,9 @@ Texto: «${texto}»`;
 }
 async function interpretar(texto){
   if (DEMO) return interpretarLocal(texto);
-  const clave=String(cfgV("GeminiKey","")).trim(); const modelo=String(cfgV("Modelo","gemini-2.5-flash")).trim();
-  const cuerpo={contents:[{role:"user",parts:[{text:promptGemini(texto)}]}], generationConfig:{temperature:0,responseMimeType:"application/json",thinkingConfig:{thinkingBudget:0}}};
+  const clave=String(cfgV("GeminiKey","")).trim(); const modelo=String(cfgV("Modelo","gemini-3.5-flash-lite")).trim();
+  const gc={temperature:0,responseMimeType:"application/json"}; if (/^gemini-2\.5/.test(modelo)) gc.thinkingConfig={thinkingBudget:0};
+  const cuerpo={contents:[{role:"user",parts:[{text:promptGemini(texto)}]}], generationConfig:gc};
   const r=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(modelo)+":generateContent",{method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":clave},body:JSON.stringify(cuerpo)});
   if (!r.ok){ let m=""; try{ m=(await r.json()).error.message; }catch(e){} throw new Error("Gemini no respondió ("+r.status+") "+m); }
   const j=await r.json(); const t=j.candidates?.[0]?.content?.parts?.map(p=>p.text||"").join("")||"{}";
