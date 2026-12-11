@@ -152,7 +152,7 @@ main{max-width:1180px;margin:0 auto;padding:10px}
 <script>
 "use strict";
 /* ===== Configuración fija (se completa con los datos de Azure) ===== */
-const VERSION = "11/12 16:10";
+const VERSION = "11/12 16:16";
 const CLIENT_ID = "cd68d38c-edf3-4380-b4a1-5e6ef1c427e4";
 const TENANT_ID = "2469bb2f-4f26-4959-ba53-73bfb205d531";
 const RUTA_EXCEL = "/Personal/Cuentas.xlsx";
@@ -445,8 +445,13 @@ function calcular(){
   const qi=Q.findIndex(q=>q.estado==="actual");
   const qa=Q[qi];
   let reserva=0, diasRest=0, comidaHoy=0;
-  if (qa){ diasRest=diffDays(hoy,qa.fin)+1; comidaHoy=ev.filter(e=>e.fecha===hoy&&e.tipo==="Comida"&&!e.enVisa).reduce((s,e)=>s+(e.monto||0),0);
-    reserva=Math.max(0, comidaEntre(hoy,qa.fin)-comidaHoy); qa.reserva=reserva; qa.diasRest=diasRest; }
+  let adelanto=0;
+  if (qa){ diasRest=diffDays(hoy,qa.fin)+1;
+    // comida como bolsa: lo gastado de más un día se compensa los días siguientes; lo no gastado (sin deuda) queda libre
+    const comidaDe=d=>ev.filter(e=>e.fecha===d&&e.gasto&&e.tipo==="Comida").reduce((s,e)=>s+(e.monto||0),0);
+    for (let d=qa.inicio; d<hoy; d=addDays(d,1)) adelanto=Math.max(0, adelanto+comidaDe(d)-comidaDia(d));
+    comidaHoy=comidaDe(hoy);
+    reserva=Math.max(0, comidaEntre(hoy,qa.fin)-adelanto-comidaHoy); qa.reserva=reserva; qa.diasRest=diasRest; qa.adelanto=adelanto; }
   const horizonte = Q.length? Q[Q.length-1].fin : hoy;
   let p=balHoy-reserva, minimo=p;
   for (const q of Q){
@@ -522,7 +527,7 @@ function cuerpoQ(q, actual){
   if (cob.length){ h+=subTit("co:"+k,true,"Cobros",plata(cob.filter(e=>e.tipo==="Cobro").reduce((s,e)=>s+(e.monto||0),0))); if (abierto("co:"+k,true)) h+=cob.map(filaCobro).join(""); }
   if (actual){
     h+=subTit("re:"+k,true,"Reservado",plata(q.reserva));
-    if (abierto("re:"+k,true)) h+='<div class="it"><span class="c">Comida, quedan '+q.diasRest+(q.diasRest===1?' día':' días')+'<br><span class="d">'+q.diasRest+' × '+plata(comidaDia(R.hoy))+' por día, de hoy al '+fCorta(q.fin).slice(0,5)+(R.comidaHoy?' · hoy ya gastaste '+plata(R.comidaHoy):'')+'</span></span><span class="m">'+plata(q.reserva)+'</span></div>';
+    if (abierto("re:"+k,true)) h+='<div class="it"><span class="c">Comida, quedan '+q.diasRest+(q.diasRest===1?' día':' días')+'<br><span class="d">'+((q.adelanto||R.comidaHoy)? 'te rinde '+plata(q.reserva/q.diasRest)+' por día hasta el '+fCorta(q.fin).slice(0,5)+(R.comidaHoy?' · hoy gastaste '+plata(R.comidaHoy):'')+(q.adelanto?' · venís gastando '+plata(q.adelanto)+' de más':'') : q.diasRest+' × '+plata(comidaDia(R.hoy))+' por día, de hoy al '+fCorta(q.fin).slice(0,5))+'</span></span><span class="m">'+plata(q.reserva)+'</span></div>';
   } else {
     h+='<div class="it"><span class="c">Comida, '+q.dias+' días</span><span class="m">'+plata(q.presupuesto)+'</span></div>';
   }
