@@ -569,6 +569,16 @@ Devolvé solo un JSON con estas claves:
 - nota: texto corto con algo útil que haya dicho y no entre en lo anterior, sin repetir el concepto, o "".
 En "pagado", fecha null salvo que diga explícitamente la fecha de vencimiento.
 
+Ejemplos (hoy = ${hoy}):
+«prepaga 66mil vence 20/1» → {"accion":"vencimiento","concepto":"Prepaga","tipo":"Fijo","monto":66000,"fecha":"AAAA-01-20","medio":"","nota":""}
+«pagué el seguro» → {"accion":"pagado","concepto":"Seguro 206","tipo":"Fijo","monto":null,"fecha":null,"medio":"","nota":""}
+«ya pagué el alquiler» → {"accion":"pagado","concepto":"Alquiler","tipo":"Fijo","monto":null,"fecha":null,"medio":"","nota":""}
+«súper 23500» → {"accion":"gasto","concepto":"Súper","tipo":"Comida","monto":23500,"fecha":"${hoy}","medio":"Mercado Pago","nota":""}
+«nafta 30 lucas» → {"accion":"gasto","concepto":"Nafta","tipo":"Gasto","monto":30000,"fecha":"${hoy}","medio":"Mercado Pago","nota":""}
+«tengo 180 mil» → {"accion":"saldo","concepto":"","tipo":"Gasto","monto":180000,"fecha":"${hoy}","medio":"","nota":""}
+«cobré 40 mil de una changa» → {"accion":"ingreso","concepto":"Changa","tipo":"Cobro","monto":40000,"fecha":"${hoy}","medio":"","nota":""}
+(AAAA = el año que corresponda según hoy.) "lucas" = miles. Respondé siempre un único objeto JSON con las siete claves.
+
 Texto: «${texto}»`;
 }
 async function interpretar(texto){
@@ -579,7 +589,11 @@ async function interpretar(texto){
   const r=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(modelo)+":generateContent",{method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":clave},body:JSON.stringify(cuerpo)});
   if (!r.ok){ let m=""; try{ m=(await r.json()).error.message; }catch(e){} throw new Error("Gemini no respondió ("+r.status+") "+m); }
   const j=await r.json(); const t=j.candidates?.[0]?.content?.parts?.map(p=>p.text||"").join("")||"{}";
-  return JSON.parse(t.replace(/^```json|```$/g,"").trim());
+  let o=JSON.parse(t.replace(/^```json|```$/g,"").trim());
+  if (Array.isArray(o)) o=o[0]||{};
+  if (o && typeof o==="object" && !o.accion){ const k=Object.keys(o); if (k.length===1 && typeof o[k[0]]==="object") o=o[k[0]]; }
+  console.log("Gemini:", t);
+  return o||{};
 }
 function interpretarLocal(t){ // solo para el modo demo
   const n=norm(t); let monto=null; const mm=n.match(/(\d+(?:[.,]\d+)?)\s*(mil|k|millon|millones)?/);
@@ -597,6 +611,10 @@ async function cargar(){
   aviso("Interpretando…");
   try{
     const r=await interpretar(texto);
+    if (!r.concepto){ const c=conceptoLocal(texto); if (c) r.concepto=c; }
+    if (/^\s*(ya\s+)?pagu[eé]\b/i.test(texto)) r.accion="pagado";
+    else if (/^\s*tengo\b/i.test(texto)) r.accion="saldo";
+    if (!r.accion && r.concepto && buscarFijo(r.concepto)) r.accion="vencimiento";
     const accion=["vencimiento","gasto","pagado","saldo","ingreso"].includes(r.accion)?r.accion:"gasto";
     let fecha=parseFecha(r.fecha)||R.hoy;
     let tipo=TIPOS.includes(r.tipo)?r.tipo:(accion==="gasto"?"Gasto":"Fijo");
@@ -621,6 +639,16 @@ async function cargar(){
     avisoFin(); renderFicha();
     $("ficha").scrollIntoView({behavior:"smooth",block:"nearest"});
   }catch(e){ aviso(e.message||String(e),5000,true); }
+}
+function conceptoLocal(texto){
+  const n=" "+norm(texto)+" ";
+  let mejor=null, largo=0;
+  for (const f of D.fijos){
+    const claves=[f.concepto].concat(f.alias.split(",")).map(a=>norm(a)).filter(a=>a.length>=3);
+    for (const a of claves){ if (n.includes(" "+a+" ") || n.includes(" "+a)) { if (a.length>largo){ mejor=f.concepto; largo=a.length; } } }
+  }
+  for (const a of D.alias){ const p=norm(a.palabra); if (p && n.includes(p) && p.length>largo){ mejor=a.concepto; largo=p.length; } }
+  return mejor;
 }
 function abrirEvento(clave){
   const e=R.ev.find(x=>x.clave===clave); if (!e) return;
