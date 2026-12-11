@@ -160,7 +160,7 @@ main{max-width:1180px;margin:0 auto;padding:10px}
 <script>
 "use strict";
 /* ===== Configuración fija (se completa con los datos de Azure) ===== */
-const VERSION = "11/12 19:44";
+const VERSION = "11/12 20:56";
 const CLIENT_ID = "cd68d38c-edf3-4380-b4a1-5e6ef1c427e4";
 const TENANT_ID = "2469bb2f-4f26-4959-ba53-73bfb205d531";
 const RUTA_EXCEL = "/Personal/Cuentas.xlsx";
@@ -558,7 +558,7 @@ function cuerpoQ(q, actual){
   if (cob.length){ h+=subTit("co:"+k,true,"Cobros",plata(cob.filter(e=>e.tipo==="Cobro").reduce((s,e)=>s+(e.monto||0),0))); if (abierto("co:"+k,true)) h+=cob.map(filaCobro).join(""); }
   if (actual){
     h+=subTit("re:"+k,true,"Reservado",plata(q.reserva));
-    if (abierto("re:"+k,true)) h+='<div class="it"><span class="c">Comida, quedan '+q.diasRest+(q.diasRest===1?' día':' días')+'<br><span class="d">'+((q.adelanto||R.comidaHoy)? plata(q.reserva/q.diasRest)+' por día hasta el '+fCorta(q.fin)+(R.comidaHoy?' · gastado hoy '+plata(R.comidaHoy):'')+(q.adelanto?' · excedente a compensar '+plata(q.adelanto):'') : q.diasRest+' × '+plata(comidaDia(R.hoy))+' por día, de hoy al '+fCorta(q.fin))+'</span></span><span class="m">'+plata(q.reserva)+'</span></div>';
+    if (abierto("re:"+k,true)) h+='<div class="it"><span class="c">Comida, quedan '+q.diasRest+(q.diasRest===1?' día':' días')+'<br><span class="d">'+((q.adelanto||R.comidaHoy)? textoComida(q) : q.diasRest+' × '+plata(comidaDia(R.hoy))+' por día, de hoy al '+fCorta(q.fin))+'</span></span><span class="m">'+plata(q.reserva)+'</span></div>';
   } else {
     h+='<div class="it"><span class="c">Comida, '+q.dias+' días</span><span class="m">'+plata(q.presupuesto)+'</span></div>';
   }
@@ -567,6 +567,16 @@ function cuerpoQ(q, actual){
   return h;
 }
 function hastaCobro(q){ const sig=addDays(q.fin,1); return R.Q.some(x=>x.inicio===sig&&x.esCobro) ? "el cobro del "+fCorta(sig) : "el "+fCorta(q.fin); }
+function textoComida(q){
+  const restoHoy = q.adelanto>0 ? 0 : Math.max(0, Math.min(q.reserva, comidaDia(R.hoy)-R.comidaHoy));
+  const partes=[];
+  if (!R.comidaHoy) return plata(Math.round(q.reserva/q.diasRest))+' por día de hoy al '+fCorta(q.fin)+(q.adelanto?' · excedente a compensar '+plata(q.adelanto):'');
+  partes.push('Gastado hoy '+plata(R.comidaHoy));
+  partes.push('quedan hoy '+plata(restoHoy));
+  if (q.diasRest>1) partes.push('desde mañana '+plata(Math.round((q.reserva-restoHoy)/(q.diasRest-1)))+' por día hasta el '+fCorta(q.fin));
+  if (q.adelanto) partes.push('excedente a compensar '+plata(q.adelanto));
+  return partes.join(' · ');
+}
 function pieQ(q){
   const fila=(t,m)=>'<div class="cu"><span>'+t+'</span><span>'+m+'</span></div>';
   const neg=v=>'−'+plata(Math.abs(v));
