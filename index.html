@@ -79,9 +79,12 @@ main{max-width:1180px;margin:0 auto;padding:10px}
 /* ventana inferior */
 .velo{position:fixed;inset:0;background:rgba(16,24,40,.45);z-index:30;display:flex;align-items:flex-end;justify-content:center}
 .velo[hidden]{display:none}
-.hoja{background:#fff;width:100%;max-width:560px;max-height:88vh;overflow:auto;border-radius:14px 14px 0 0;padding-bottom:env(safe-area-inset-bottom)}
+.hoja{background:#fff;width:100%;max-width:560px;max-height:88vh;overflow:hidden;display:flex;flex-direction:column;border-radius:14px 14px 0 0;padding-bottom:env(safe-area-inset-bottom);transition:transform .2s}
+.hoja.arrastrando{transition:none}
+#hojaC{overflow:auto;flex:1;min-height:0;overscroll-behavior:contain}
+.hoja .tirador{flex:none;padding:10px 0 8px;cursor:grab;touch-action:none}
 @media(min-width:700px){.velo{align-items:center}.hoja{border-radius:12px}}
-.hoja .agarre{width:40px;height:4px;border-radius:2px;background:#d0d5db;margin:8px auto 2px}
+.hoja .agarre{width:44px;height:5px;border-radius:3px;background:#c3cad2;margin:0 auto}
 .ficha table{width:100%;border-collapse:collapse;font-size:14px}
 .ficha td{padding:8px 14px;border-bottom:1px solid #f0f2f4;vertical-align:middle}
 .ficha td:first-child{color:var(--gris)}.ficha td:last-child{text-align:right}
@@ -144,12 +147,12 @@ main{max-width:1180px;margin:0 auto;padding:10px}
     </div>
   </section>
 </main>
-<div class="velo" id="velo" hidden><div class="hoja ficha"><div class="agarre"></div><div id="hojaC"></div></div></div>
+<div class="velo" id="velo" hidden><div class="hoja ficha" id="hoja"><div class="tirador" id="tirador"><div class="agarre"></div></div><div id="hojaC"></div></div></div>
 <div id="aviso"></div>
 <script>
 "use strict";
 /* ===== Configuración fija (se completa con los datos de Azure) ===== */
-const VERSION = "11/12 16:03";
+const VERSION = "11/12 16:05";
 const CLIENT_ID = "cd68d38c-edf3-4380-b4a1-5e6ef1c427e4";
 const TENANT_ID = "2469bb2f-4f26-4959-ba53-73bfb205d531";
 const RUTA_EXCEL = "/Personal/Cuentas.xlsx";
@@ -621,6 +624,14 @@ function titQ(q){ return q.esCobro? "Cobro "+fCorta(q.inicio) : "Hasta el "+fCor
 /* ===== Ventana inferior y lista de movimientos ===== */
 let MODO=null;
 function abrirHoja(){ $("velo").hidden=false; document.body.style.overflow="hidden"; }
+(function(){ // arrastrar hacia abajo para cerrar (desde el tirador o el título)
+  let y0=null, dy=0; const h=()=>$("hoja");
+  const ini=e=>{ const t=e.target; if (!(t.closest("#tirador") || (t.closest(".cab") && !t.closest("button,input,select")))) return; y0=(e.touches?e.touches[0]:e).clientY; dy=0; h().classList.add("arrastrando"); };
+  const mov=e=>{ if (y0===null) return; dy=Math.max(0,(e.touches?e.touches[0]:e).clientY-y0); h().style.transform="translateY("+dy+"px)"; if (e.cancelable) e.preventDefault(); };
+  const fin=()=>{ if (y0===null) return; y0=null; h().classList.remove("arrastrando"); if (dy>90){ h().style.transform="translateY(100%)"; setTimeout(()=>{ cerrarHoja(); h().style.transform=""; },180); } else h().style.transform=""; };
+  document.addEventListener("touchstart",ini,{passive:true}); document.addEventListener("touchmove",mov,{passive:false}); document.addEventListener("touchend",fin);
+  document.addEventListener("mousedown",ini); document.addEventListener("mousemove",mov); document.addEventListener("mouseup",fin);
+})();
 function cerrarHoja(){ $("velo").hidden=true; document.body.style.overflow=""; MODO=null; F=null; $("hojaC").innerHTML=""; }
 let movFiltro={t:"",m:""};
 function claveMov(m){ const c=["mov|"+m.id+"|"+m.fila,"saldo|"+m.id+"|"+m.fila,norm(m.concepto)+"|"+m.mes]; return c.find(k=>R.idx[k])||null; }
