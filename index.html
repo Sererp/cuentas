@@ -160,7 +160,7 @@ main{max-width:1180px;margin:0 auto;padding:10px}
 <script>
 "use strict";
 /* ===== Configuración fija (se completa con los datos de Azure) ===== */
-const VERSION = "12/12 00:25";
+const VERSION = "12/12 00:29";
 const CLIENT_ID = "cd68d38c-edf3-4380-b4a1-5e6ef1c427e4";
 const TENANT_ID = "2469bb2f-4f26-4959-ba53-73bfb205d531";
 const RUTA_EXCEL = "/Personal/Cuentas.xlsx";
@@ -326,7 +326,7 @@ function precioDe(n,m,def){ let v=cfgN(n,def), k=""; for (const mv of D.mov){ if
 function montoTerapias(m){
   if (!D.cfg.Terapista) return contarDia(m,2)*cfgN("TerapiaMartes",24000)+contarDia(m,3)*cfgN("TerapiaMiercoles",7500)+precioDe("Pileta",m,45000);
   const parte=cfgN("TerapiasParte",50)/100;
-  return Math.round((contarDia(m,2)*(precioDe("Terapista",m,0)+precioDe("Fonoaudióloga",m,0))+contarDia(m,3)*precioDe("Psicóloga",m,0))*parte*100)/100+precioDe("Pileta",m,45000);
+  return Math.round((contarDia(m,2)*(precioDe("Terapista",m,0)+precioDe("Fonoaudióloga",m,0))+contarDia(m,3)*precioDe("Psicóloga",m,0)+precioDe("Pileta",m,90000))*parte*100)/100;
 }
 function feriados(){ return String(cfgV("Feriados","")).split(/[\s,;]+/).map(parseFecha).filter(Boolean); }
 function habilAnterior(iso){ const fer=feriados(); let d=iso; for(let i=0;i<10;i++){ const w=toD(d).getUTCDay(); if (w===0||w===6||fer.includes(d)) d=addDays(d,-1); else break; } return d; }
@@ -366,7 +366,7 @@ function generar(hasta){
       if (f.sin.includes(+m.slice(5,7))) continue;
       let fecha=diaDe(m,f.dia);
       if (f.tipo==="Cobro") fecha=habilAnterior(fecha);
-      let monto=f.monto; if (tiene(f,"terapias")) monto=montoTerapias(m); else if (tiene(f,"pileta")) monto=precioDe("Pileta",m,f.monto||45000);
+      let monto=f.monto; if (tiene(f,"terapias")) monto=montoTerapias(m); else if (tiene(f,"pileta")) monto=Math.round(precioDe("Pileta",m,90000)*cfgN("TerapiasParte",50))/100;
       const variable=tiene(f,"variable");
       const e={clave:norm(f.concepto)+"|"+m, concepto:f.concepto, tipo:f.tipo, fecha, mes:m, monto:variable?null:monto,
         estimado:tiene(f,"estimado"), aconfirmar:tiene(f,"aconfirmar"), falta:variable||(monto===null&&!tiene(f,"manutencion")&&!tiene(f,"aguinaldo")),
@@ -800,10 +800,10 @@ function renderFicha(){
     else if (F.accion==="precio"){
       const pi=/pileta/i.test(d.concepto), m=d.fecha.slice(0,7), antes=precioDe(d.concepto,m,0);
       campo(pi?"Por mes":"Por sesión", plata(d.monto)+(antes?' <span class="sub">(antes '+plata(antes)+')</span>':''));
-      if (!pi) campo("Pagás", plata(d.monto*cfgN("TerapiasParte",50)/100)+" por sesión ("+cfgN("TerapiasParte",50)+" %)");
+      campo("Pagás", plata(d.monto*cfgN("TerapiasParte",50)/100)+(pi?" por mes":" por sesión")+" ("+cfgN("TerapiasParte",50)+" %)");
       campo("Desde", mesTxt(m));
       const ev=R.ev.filter(e=>e.fijo&&(tiene(e.fijo,"terapias")||(pi&&tiene(e.fijo,"pileta")))&&e.mes>=m&&!e.pagado).sort((a,b)=>a.fecha<b.fecha?-1:1)[0];
-      if (ev){ D.mov.push({tipo:"Precio",concepto:d.concepto,mes:m,monto:d.monto,creado:"~"}); const nuevo=tiene(ev.fijo,"terapias")?montoTerapias(ev.mes):precioDe("Pileta",ev.mes,45000); D.mov.pop();
+      if (ev){ D.mov.push({tipo:"Precio",concepto:d.concepto,mes:m,monto:d.monto,creado:"~"}); const nuevo=tiene(ev.fijo,"terapias")?montoTerapias(ev.mes):Math.round(precioDe("Pileta",ev.mes,90000)*cfgN("TerapiasParte",50))/100; D.mov.pop();
         campo("Próximo pago", esc(corto(ev.concepto))+" · "+fCorta(ev.fecha)+" · "+plata(ev.monto)+" → "+plata(nuevo)); }
     }
     else if (F.accion==="anticipo"){
