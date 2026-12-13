@@ -160,7 +160,7 @@ main{max-width:1180px;margin:0 auto;padding:10px}
 <script>
 "use strict";
 /* ===== Configuración fija (se completa con los datos de Azure) ===== */
-const VERSION = "13/12 16:25";
+const VERSION = "13/12 20:44";
 const CLIENT_ID = "cd68d38c-edf3-4380-b4a1-5e6ef1c427e4";
 const TENANT_ID = "2469bb2f-4f26-4959-ba53-73bfb205d531";
 const RUTA_EXCEL = "/Personal/Cuentas.xlsx";
@@ -862,6 +862,12 @@ function renderFicha(){
         const fs=buscarFijo(d.concepto);
         if (fs && /^sueldo/i.test(fs.concepto) && d.monto!==null && Math.round(fs.monto||0)!==Math.round(d.monto) && !(F.ev && Math.round(F.ev.monto||0)===Math.round(d.monto)))
           campo("Desde este mes en adelante (las dos quincenas)", '<span class="chk"><input id="fAdel" type="checkbox"'+(d.adelante?" checked":"")+'></span>');
+      } else if (F.accion==="editar" && e && e.gasto){
+        campo("Fecha", fLarga(d.fecha));
+        campo("Monto", plata(d.monto));
+        campo("Pago", esc(d.medio||"Mercado Pago"));
+        const tm=tarjetaDeMedio(d.medio); if (tm){ const v=resumenCompra(tm,d.fecha); campo("Va a", esc(corto(tm.concepto))+(v?" · resumen "+MESES[+v.mes.slice(5,7)-1]+" (vence "+fCorta(v.vence)+")":"")); }
+        if (d.nota && norm(d.nota)!==norm(d.concepto)) campo("Nota", esc(d.nota));
       } else {
       campo("Mes", mesTxt(d.mes));
       let mt=d.monto===null?'<span class="am">Sin monto</span>':plata(d.monto);
@@ -1178,7 +1184,7 @@ ${al||"- (ninguna)"}
 Devolvé solo un JSON con estas claves:
 - accion: "vencimiento" (un pago a vencer, o el monto o la fecha de un concepto, incluido un aumento de sueldo), "gasto" (algo que ya gastó o compró, en efectivo, Mercado Pago o con la tarjeta), "pagado" (avisa que ya pagó un vencimiento), "saldo" (dice cuánta plata tiene ahora), "cobro" (avisa que cobró el sueldo o la quincena), "ingreso" (cobró algo extra fuera del sueldo), "anticipo" (pidió o cobró un anticipo de sueldo), "cierre" (la fecha de cierre de la tarjeta), "comida" (cambia cuánto se gasta en comida por día; monto = por día, fecha = desde cuándo), "precio" (cambia el precio por sesión de una terapia de Nico o la cuota de la pileta; concepto = "Terapista", "Fonoaudióloga", "Psicóloga" o "Pileta"; monto = precio completo nuevo; fecha = desde cuándo, o null si no lo dice).
 - concepto: si corresponde a un concepto de las listas, escribilo exactamente igual; si no, un nombre corto con mayúscula inicial.
-- tipo: uno de Fijo, Servicio, Tarjeta, Crédito, Comida, Gasto, Cobro. Súper, supermercado, verdulería, carnicería, panadería, almacén, fiambrería, comida → Comida. Otros gastos del día → Gasto.
+- tipo: uno de Fijo, Servicio, Tarjeta, Crédito, Comida, Gasto, Cobro. Súper, supermercado, verdulería, carnicería, panadería, almacén, fiambrería, comida → Comida. Kiosco, golosinas, cigarrillos, bebidas sueltas, salidas, cine, regalos y otros gastos del día → Gasto.
 - monto: número en pesos o null. "66mil" = 66000; "1,2 millones" = 1200000; "66.955" = 66955; "66955,50" = 66955.5.
 - fecha: YYYY-MM-DD. En gasto, saldo e ingreso, hoy salvo que diga otra fecha. En vencimiento y pagado, la fecha que diga; si no dice, el día de vencimiento del concepto en el próximo mes que corresponda. Fechas sin año: la más cercana a hoy.
 - Tarjetas de crédito: ${tarjetas().map(c=>c.concepto).join(", ")}. "la tarjeta" o "la Visa" sin más = "Visa Nación"; "la tarjeta de Mercado Pago", "la de MP" o "tarjeta MP" = "Tarjeta MP".
@@ -1193,6 +1199,7 @@ Ejemplos (hoy = ${hoy}):
 «pagué el seguro» → {"accion":"pagado","concepto":"Seguro 206","tipo":"Fijo","monto":null,"fecha":null,"medio":"","nota":""}
 «ya pagué el alquiler» → {"accion":"pagado","concepto":"Alquiler","tipo":"Fijo","monto":null,"fecha":null,"medio":"","nota":""}
 «súper 23500» → {"accion":"gasto","concepto":"Súper","tipo":"Comida","monto":23500,"fecha":"${hoy}","medio":"Mercado Pago","nota":""}
+«6800 kiosco» → {"accion":"gasto","concepto":"Kiosco","tipo":"Gasto","monto":6800,"fecha":"${hoy}","medio":"Mercado Pago","nota":""}
 «nafta 30 lucas» → {"accion":"gasto","concepto":"Nafta","tipo":"Gasto","monto":30000,"fecha":"${hoy}","medio":"Mercado Pago","nota":""}
 «tengo 180 mil» → {"accion":"saldo","concepto":"","tipo":"Gasto","monto":180000,"fecha":"${hoy}","medio":"","nota":""}
 «cobré el sueldo» → {"accion":"cobro","concepto":"Sueldo","tipo":"Cobro","monto":null,"fecha":"${hoy}","medio":"","nota":""}
