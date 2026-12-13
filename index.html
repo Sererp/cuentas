@@ -160,7 +160,7 @@ main{max-width:1180px;margin:0 auto;padding:10px}
 <script>
 "use strict";
 /* ===== Configuración fija (se completa con los datos de Azure) ===== */
-const VERSION = "13/12 03:43";
+const VERSION = "13/12 12:07";
 const CLIENT_ID = "cd68d38c-edf3-4380-b4a1-5e6ef1c427e4";
 const TENANT_ID = "2469bb2f-4f26-4959-ba53-73bfb205d531";
 const RUTA_EXCEL = "/Personal/Cuentas.xlsx";
@@ -274,7 +274,8 @@ const api = {
     ESCRITO=ESCRITO.filter(w=>Date.now()-w.t<180000);
     for (const w of ESCRITO.filter(w=>w.hoja===nombre)){
       const norm1=v=>String(v===null||v===undefined?"":v).replace(/^'/,"");
-      if (w.op==="add"){ if (!filas.some(f=>norm1(f[0])===norm1(w.valores[0]))) filas.push(w.valores.map(norm1)); }
+      const clave=f=>nombre==="Fijos"? norm1(f[0])+"|"+norm1(f[4]) : norm1(f[0]);
+      if (w.op==="add"){ if (!filas.some(f=>clave(f)===clave(w.valores))) filas.push(w.valores.map(norm1)); }
       else if (w.op==="upd"){ const i=w.fila-(fila1+1); if (i>=0&&i<filas.length&&norm1(filas[i][0])===norm1(w.valores[0])&&filas[i].map(norm1).join("|")!==w.valores.map(norm1).join("|")) filas[i]=w.valores.map(norm1); }
     }
     return { inicio: fila1+1, filas };
@@ -283,7 +284,7 @@ const api = {
     if (DIARIO) DIARIO.push({op:"add", hoja:nombre, valores});
     if (DEMO){ DEMO_DATOS[nombre].push(valores.map(v=>typeof v==="string"?v.replace(/^'/,""):v)); return; }
     await graph("POST","/workbook/tables/"+nombre+"/rows/add",{values:[valores]});
-    if (nombre==="Movimientos") ESCRITO.push({op:"add",hoja:nombre,valores,t:Date.now()});
+    if (nombre==="Movimientos"||nombre==="Fijos") ESCRITO.push({op:"add",hoja:nombre,valores,t:Date.now()});
   },
   async actualizar(hoja, fila, valores){
     if (DIARIO){ const prev = hoja==="Movimientos" ? (D.mov.find(m=>m.fila===fila)) : null; DIARIO.push({op:"upd", hoja, fila, prev: prev? filaMov(prev) : null}); }
@@ -796,6 +797,7 @@ function renderFicha(){
     if (F.accion!=="saldo") campo(F.accion==="cierre"?"Cierra":(F.accion==="comida"||F.accion==="precio")?"Desde":F.accion==="gasto"||F.accion==="ingreso"||F.accion==="anticipo"?"Fecha":(d.tipo==="Cobro"?"Fecha de cobro":"Vence"), inp("fFecha",d.fecha,"date"));
     if (F.accion==="saldo"||F.accion==="ingreso"||F.accion==="anticipo") campo("Dónde", '<select id="fMedio">'+["Cuenta","Efectivo"].map(t=>'<option'+((t==="Efectivo")===/efectivo/i.test(d.medio||"")?" selected":"")+'>'+t+'</option>').join("")+'</select>');
     if (F.accion==="gasto") campo("Pago", '<select id="fMedio">'+["Mercado Pago","Efectivo","Débito"].concat(tarjetas().map(c=>c.concepto)).map(t=>'<option'+(norm(t)===norm(d.medio||"Mercado Pago")?" selected":"")+'>'+t+'</option>').join("")+'</select>');
+    if (F.accion==="gasto") campo("Cuotas", inp("fCuotas",d.cuotas||1,"number"));
     if (!["saldo","cierre","comida"].includes(F.accion)) campo("Nota", inp("fNota",d.nota));
     if (d.tipo==="Cobro" && F.ev && F.ev.fijo) campo("En efectivo", '<input id="fEfec" inputmode="decimal" value="'+(d.efectivo?fmt2.format(d.efectivo):"")+'">');
     if ((F.accion==="vencimiento"||F.accion==="editar") && d.tipo!=="Cobro") campo("Pagado", '<span class="chk"><input id="fPag" type="checkbox"'+(d.pagado?" checked":"")+'></span>');
@@ -834,7 +836,10 @@ function renderFicha(){
     else if (F.accion==="gasto"){
       campo("Fecha", d.fecha===R.hoy?"Hoy, "+fCorta(d.fecha):fCorta(d.fecha)); campo("Monto", plata(d.monto)); campo("Pago", esc(d.medio||"Mercado Pago"));
       const tm=tarjetaDeMedio(d.medio);
-      if (tm){ const v=R.ev.find(e=>e.visa&&e.card===tm&&d.fecha>e.cierreAnt&&d.fecha<=e.cierre); campo("Va a", esc(corto(tm.concepto))+(v?" · resumen "+MESES[+v.mes.slice(5,7)-1]+" (vence "+fCorta(v.vence)+")":" · próximo resumen")); }
+      if (tm && d.cuotas>1){ const v=resumenCompra(tm,d.fecha); const m0=v?v.mes:mesMas(d.fecha.slice(0,7),1);
+        campo("Cuotas", d.cuotas+" × "+plata(Math.round((d.monto||0)/d.cuotas*100)/100));
+        campo("Va a", esc(corto(tm.concepto))+" · resúmenes "+MESES[+m0.slice(5,7)-1].toLowerCase()+" a "+MESES[+mesMas(m0,d.cuotas-1).slice(5,7)-1].toLowerCase()); }
+      else if (tm){ const v=resumenCompra(tm,d.fecha); campo("Va a", esc(corto(tm.concepto))+(v?" · resumen "+MESES[+v.mes.slice(5,7)-1]+" (vence "+fCorta(v.vence)+")":" · próximo resumen")); }
       else if (d.tipo==="Comida" && R.qa && d.fecha===R.hoy){ const quedan=Math.max(0,R.reserva-(d.monto||0)); campo("Comida hasta el "+fCorta(R.qa.fin), '<span style="color:var(--vtx)">Quedan '+plata(quedan)+' de '+plata(R.reserva)+'</span>'); }
       if (d.nota && norm(d.nota)!==norm(d.concepto)) campo("Nota", esc(d.nota));
     } else {
@@ -881,6 +886,7 @@ function leerCampos(){
   if ($("fMonto")) d.monto=num($("fMonto").value);
   if ($("fFecha")&&$("fFecha").value){ d.fecha=$("fFecha").value; d.mes=d.fecha.slice(0,7); }
   if ($("fNota")) d.nota=$("fNota").value.trim();
+  if ($("fCuotas")){ const n=parseInt($("fCuotas").value,10); d.cuotas= n>1 ? n : 0; }
   if ($("fEfec")) d.efectivo=num($("fEfec").value)||0;
   if ($("fMedio")) d.medio=$("fMedio").value==="Cuenta"?"":$("fMedio").value;
   if ($("fPag")) d.pagado=$("fPag").checked;
@@ -901,6 +907,8 @@ async function guardarAjuste(concepto, tipo, mes, cambios){
     await api.agregar("Movimientos", filaMov(m));
   }
 }
+function tipoCuotaDe(card){ return /visa/i.test(card.concepto)?"Cuota Visa":"Cuota "+(/mp|mercado/i.test(norm(card.concepto))?"MP":corto(card.concepto)); }
+function resumenCompra(card, fecha){ return R.ev.find(e=>e.visa&&e.card===card&&fecha>e.cierreAnt&&fecha<=e.cierre)||null; }
 function resumenDeCierre(d){ const card=esTarjeta(d.concepto)||tarjetaDeTexto("visa"); return R.ev.filter(e=>e.visa&&e.card===card&&e.vence>d.fecha).sort((a,b)=>a.vence<b.vence?-1:1)[0]||null; }
 async function conAviso(txt, fn, listo){
   aviso(txt); DIARIO=[];
@@ -920,7 +928,7 @@ async function deshacer(){
   try{
     for (const r of reg.slice().reverse()){
       if (r.op==="add" && r.hoja==="Movimientos"){ await leerTodo(); const m=D.mov.find(m=>m.id===r.valores[0]); if (m) await api.actualizar("Movimientos", m.fila, filaMov(Object.assign({},m,{anulado:true, concepto:"(deshecho) "+m.concepto}))); }
-      else if (r.op==="add" && r.hoja==="Fijos"){ await leerTodo(); const f=D.fijos.filter(f=>f.concepto===r.valores[0]).pop(); if (f) await api.actualizar("Fijos", f.fila, ["","","","","","","","",""]); }
+      else if (r.op==="add" && r.hoja==="Fijos"){ ESCRITO=ESCRITO.filter(w=>w.valores!==r.valores); await leerTodo(); const f=D.fijos.filter(f=>f.concepto===r.valores[0]).pop(); if (f) await api.actualizar("Fijos", f.fila, ["","","","","","","","",""]); }
       else if (r.op==="add" && r.hoja==="Alias"){ /* las palabras aprendidas se dejan */ }
       else if (r.op==="upd" && r.prev) await api.actualizar(r.hoja, r.fila, r.prev);
       else if (r.op==="cel" && r.prev!==null) await api.celda(r.hoja, r.dir, r.prev);
@@ -950,6 +958,9 @@ async function guardarFicha(){
       await api.agregar("Movimientos", filaMov({id:nuevoId(), fecha:d.fecha, concepto:"Comida por día", tipo:"ComidaDiaria", monto:d.monto, mes:d.fecha.slice(0,7)}));
     } else if (accion==="anticipo"){
       await api.agregar("Movimientos", filaMov({id:nuevoId(), fecha:d.fecha, concepto:"Anticipo de sueldo", tipo:"Anticipo", monto:d.monto, mes:d.fecha.slice(0,7), pagado:true, medio:/efectivo/i.test(d.medio||"")?"Efectivo":"", nota:d.nota}));
+    } else if (accion==="gasto" && d.cuotas>1 && tarjetaDeMedio(d.medio)){
+      const tm=tarjetaDeMedio(d.medio), v=resumenCompra(tm,d.fecha), m0=v?v.mes:mesMas(d.fecha.slice(0,7),1), n=d.cuotas;
+      await api.agregar("Fijos", [d.concepto+" (cuota "+corto(tm.concepto)+")", tipoCuotaDe(tm), Math.round((d.monto||0)/n*100)/100, "", "'"+m0, "'"+mesMas(m0,n-1), "c1-"+n, "", ""]);
     } else if (accion==="gasto"||accion==="ingreso"){
       await api.agregar("Movimientos", filaMov({id:nuevoId(), fecha:d.fecha, concepto:d.concepto, tipo:accion==="ingreso"?"Cobro":d.tipo, monto:d.monto, mes:d.fecha.slice(0,7), pagado:true, medio:accion==="gasto"?(d.medio||"Mercado Pago"):(/efectivo/i.test(d.medio||"")?"Efectivo":""), nota:d.nota}));
     } else if (ev && ev.mov && !ev.fijo){
@@ -1188,7 +1199,7 @@ Ejemplos (hoy = ${hoy}):
 «desde marzo la terapista cobra 36000» → {"accion":"precio","concepto":"Terapista","tipo":"Fijo","monto":36000,"fecha":"AAAA-03-01","medio":"","nota":""}
 «el sueldo pasa a 1.600.000 por quincena» → {"accion":"vencimiento","concepto":"Sueldo 1ª quincena","tipo":"Cobro","monto":1600000,"fecha":null,"medio":"","nota":""}
 «cobré 40 mil de una changa» → {"accion":"ingreso","concepto":"Changa","tipo":"Cobro","monto":40000,"fecha":"${hoy}","medio":"","nota":""}
-(AAAA = el año que corresponda según hoy.) "lucas" = miles. Respondé siempre un único objeto JSON con las siete claves.
+(AAAA = el año que corresponda según hoy.) "lucas" = miles. Compras en cuotas: monto = total de la compra y en nota «En N cuotas». Respondé siempre un único objeto JSON con las siete claves.
 
 ${imagen? "Además hay un ARCHIVO (foto o PDF) de un ticket, factura o comprobante. Leé el comercio (concepto, nombre corto), el TOTAL final pagado (monto), la fecha del ticket (fecha) y si figura pago con tarjeta de crédito (medio = la tarjeta; Visa → \"Visa Nación\"; Mercado Pago crédito → \"Tarjeta MP\"), débito, efectivo o Mercado Pago. Si es una factura de un servicio a pagar (luz, gas, agua, etc.), accion \"vencimiento\" con el total y la fecha de vencimiento. Si es un ticket de compra, accion \"gasto\". El texto, si hay, completa o corrige lo del archivo.\n\n"+promptResumen() : ""}Texto: «${texto||"(sin texto)"}»`;
 }
@@ -1298,6 +1309,7 @@ async function cargar(imagen){
     }
     if (accion==="ingreso") d.tipo="Cobro";
     if (accion==="gasto" && !d.medio) d.medio="Mercado Pago";
+    if (accion==="gasto" && tarjetaDeMedio(d.medio)){ const mc=(texto+" "+d.nota).match(/(\d+)\s*cuotas/i); if (mc && +mc[1]>1) d.cuotas=+mc[1]; }
     F={accion:accion==="pagado"?"vencimiento":accion, d, texto, conceptoIA:d.concepto, ev, editando:false};
     if (accion==="pagado") F.accion="pagado";
     if (accion==="saldo"){ d.fecha=R.hoy; d.medio=/efectivo/i.test(texto)?"Efectivo":""; }
