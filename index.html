@@ -160,7 +160,7 @@ main{max-width:1180px;margin:0 auto;padding:10px}
 <script>
 "use strict";
 /* ===== Configuración fija (se completa con los datos de Azure) ===== */
-const VERSION = "12/12 12:55";
+const VERSION = "13/12 03:43";
 const CLIENT_ID = "cd68d38c-edf3-4380-b4a1-5e6ef1c427e4";
 const TENANT_ID = "2469bb2f-4f26-4959-ba53-73bfb205d531";
 const RUTA_EXCEL = "/Personal/Cuentas.xlsx";
@@ -935,7 +935,7 @@ async function guardarFicha(){
   if (["gasto","saldo","ingreso","comida","anticipo","precio"].includes(F.accion) && d.monto===null){ aviso("Falta el monto",2500,true); return; }
   if (!d.fecha){ aviso("Falta la fecha",2500,true); return; }
   const accion=F.accion, texto=F.texto, conceptoIA=F.conceptoIA, ev=F.ev;
-  await conAviso("Guardando en el Excel…", async ()=>{
+  await conAviso("Guardando…", async ()=>{
     if (accion==="saldo"){
       await api.agregar("Movimientos", filaMov({id:nuevoId(), fecha:d.fecha, concepto:"Saldo informado", tipo:"Saldo", monto:d.monto, mes:d.fecha.slice(0,7), pagado:true, medio:/efectivo/i.test(d.medio||"")?"Efectivo":""}));
     } else if (accion==="cierre"){
@@ -987,7 +987,7 @@ async function guardarFicha(){
   renderFicha();
 }
 async function quitar(ev){
-  await conAviso("Guardando en el Excel…", async ()=>{
+  await conAviso("Guardando…", async ()=>{
     if (ev.mov && !ev.fijo){ const m=Object.assign({},ev.mov,{anulado:true}); await api.actualizar("Movimientos", ev.mov.fila, filaMov(m)); }
     else await guardarAjuste(ev.concepto, ev.tipo, ev.mes, {fecha:ev.visa?ev.vence:(ev.fechaMov?(ev.venceReal||ev.fecha):undefined), anulado:true});
     F=null;
@@ -998,7 +998,7 @@ async function alternarPagado(ev){
   if (!ev.pagado && !ev.visa && (ev.aconfirmar||ev.estimado||!ev.monto||ev.falta)){
     abrirEvento(ev.clave); F.d.pagado=true; F.editando=true; F.soloEdicion=true; renderFicha(); aviso("Confirmá cuánto pagaste",2500); return;
   }
-  await conAviso("Guardando en el Excel…", async ()=>{
+  await conAviso("Guardando…", async ()=>{
     if (ev.mov && !ev.fijo){ const m=Object.assign({},ev.mov,{pagado:!ev.pagado}); await api.actualizar("Movimientos", ev.mov.fila, filaMov(m)); }
     else await guardarAjuste(ev.concepto, ev.tipo, ev.mes, {fecha:ev.visa?ev.vence:(ev.fechaMov?(ev.venceReal||ev.fecha):undefined), pagado:!ev.pagado});
   }, ev.pagado?"Desmarcado":"Pagado");
@@ -1385,7 +1385,7 @@ const FIJOS_V2=[
 ];
 async function migrarV2(){
   if (num(cfgV("DatosVersion",0))>=2) return;
-  aviso("Actualizando los datos del Excel…");
+  aviso("Actualizando datos…");
   const tf=await api.tabla("Fijos");
   const filas=FIJOS_V2.map(r=>r.map((v,i)=>(i===4||i===5)&&v?"'"+v:v));
   const n=tf.filas.length;
@@ -1410,7 +1410,7 @@ async function migrarV2(){
 
 async function migrarV3(){
   if (num(cfgV("DatosVersion",0))>=3) return;
-  aviso("Ordenando el Excel…");
+  aviso("Actualizando datos…");
   const vistos=new Set();
   for (const m of D.mov.slice().sort((x,y)=>x.fila-y.fila)){
     if (m.anulado) continue;
@@ -1431,7 +1431,7 @@ async function arrancar(){
       await iniciarMsal();
       if (!cuenta){ $("sLogin").hidden=false; return; }
     }
-    aviso("Leyendo el Excel…");
+    aviso("Cargando movimientos…");
     await leerTodo();
     await migrarV2();
     await migrarV3();
