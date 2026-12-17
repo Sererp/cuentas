@@ -160,7 +160,7 @@ main{max-width:1180px;margin:0 auto;padding:10px}
 <script>
 "use strict";
 /* ===== Configuración fija (se completa con los datos de Azure) ===== */
-const VERSION = "16/12 14:42";
+const VERSION = "17/12 16:11";
 const CLIENT_ID = "cd68d38c-edf3-4380-b4a1-5e6ef1c427e4";
 const TENANT_ID = "2469bb2f-4f26-4959-ba53-73bfb205d531";
 const RUTA_EXCEL = "/Personal/Cuentas.xlsx";
@@ -785,7 +785,7 @@ function renderFicha(){
   if (MODO!=="mov") MODO="ficha";
   const d=F.d, ed=F.editando;
   const tag='<span class="tag t-'+esc(d.tipo)+'">'+esc(d.tipo)+'</span>';
-  let titulo = F.accion==="saldo"?"Saldo de hoy": F.accion==="cierre"?"Cierre · "+esc(corto(d.concepto||"Visa")): F.accion==="comida"?"Comida por día": F.accion==="precio"?"Nuevo precio · "+esc(d.concepto): esc(d.concepto||"Sin concepto");
+  let titulo = F.accion==="saldo"?"Saldo de hoy": F.accion==="cierre"?"Cierre · "+esc(corto(d.concepto||"Visa")): F.accion==="comida"?"Comida por día": F.accion==="precio"?"Nuevo precio · "+esc(d.concepto): F.accion==="sueldo"?"Nuevo sueldo": esc(d.concepto||"Sin concepto");
   const visaEv = (F.ev&&F.ev.visa)? F.ev : (esTarjeta(d.concepto)&&R? R.ev.find(e=>e.visa&&e.card===esTarjeta(d.concepto)&&e.mes===d.mes) : null);
   let filas="";
   const campo=(lab,html)=>{ filas+='<tr><td>'+lab+'</td><td>'+html+'</td></tr>'; };
@@ -807,6 +807,12 @@ function renderFicha(){
     if (F.accion==="saldo"){ campo(/efectivo/i.test(d.medio||"")?"Tenés en efectivo":"Tenés en la cuenta", plata(d.monto)); campo("Fecha", fLarga(d.fecha)); }
     else if (F.accion==="cierre"){ campo("Cierra", fLarga(d.fecha)); const ce=resumenDeCierre(d); campo("Resumen", ce?mesTxt(ce.mes)+" (vence "+fCorta(ce.vence)+")":mesTxt(mesMas(d.fecha.slice(0,7),1))); }
     else if (F.accion==="comida"){ campo("Por día", plata(d.monto)); campo("Desde", fLarga(d.fecha)); }
+    else if (F.accion==="sueldo"){
+      campo("Por quincena", plata(d.monto)+(F.antes?' <span class="sub">(antes '+plata(F.antes)+')</span>':''));
+      campo("Desde", "Cobro "+fCorta(d.fecha));
+      const man=R.ev.find(e=>e.fijo&&tiene(e.fijo,"manutencion")&&e.fecha>=d.fecha&&!e.pagado);
+      if (man && F.antes) campo("Manutención", plata(man.monto)+" → "+plata(Math.round(man.monto*d.monto/F.antes*100)/100));
+    }
     else if (F.accion==="precio"){
       const pi=/pileta/i.test(d.concepto), m=d.fecha.slice(0,7), antes=precioDe(d.concepto,m,0);
       campo(pi?"Por mes":"Por sesión", plata(d.monto)+(antes?' <span class="sub">(antes '+plata(antes)+')</span>':''));
@@ -887,7 +893,7 @@ function renderFicha(){
   if (ed) acc='<div class="acc"><button class="btn" data-f="guardar">Guardar</button><button class="btn sec" data-f="cancelar">Cancelar</button></div>';
   else if (F.accion==="editar") acc='<div class="acc tres"><button class="btn" data-f="guardar">Guardar</button><button class="btn sec" data-f="corregir">Corregir</button><button class="btn peligro" data-f="quitar">Quitar</button></div>';
   else acc='<div class="acc"><button class="btn" data-f="guardar">Guardar</button><button class="btn sec" data-f="corregir">Corregir</button></div>';
-  box.innerHTML='<div class="ficha"><div class="cab"><span class="n">'+titulo+'</span>'+(["saldo","cierre","comida","precio"].includes(F.accion)?"":tag)+'</div><table>'+filas+'</table>'+acc+'</div>';
+  box.innerHTML='<div class="ficha"><div class="cab"><span class="n">'+titulo+'</span>'+(["saldo","cierre","comida","precio","sueldo"].includes(F.accion)?"":tag)+'</div><table>'+filas+'</table>'+acc+'</div>';
   if (F.accion==="editar" && !ed) box.querySelector(".acc").insertAdjacentHTML("afterend",'<div style="padding:0 12px 10px;text-align:right"><button class="btn sec" data-f="cerrar" style="padding:5px 10px;font-size:13px">Cerrar</button></div>');
   if (F.accion!=="editar" && !ed) box.querySelector(".acc").insertAdjacentHTML("afterend",'<div style="padding:0 12px 10px;text-align:right"><button class="btn sec" data-f="cerrar" style="padding:5px 10px;font-size:13px">Descartar</button></div>');
   if (MODO==="mov" && F) box.insertAdjacentHTML("afterbegin",'<div style="padding:8px 14px"><button class="btn sec mini" data-f="volver">‹ Volver a la lista</button></div>');
@@ -965,6 +971,13 @@ async function guardarFicha(){
       const ex=D.mov.filter(m=>(m.tipo==="Cierre"&&norm(m.concepto)===norm(card.concepto) || m.tipo==="Cierre Visa"&&/visa/i.test(card.concepto))&&m.mes===mes&&!m.anulado).pop();
       const m={id:nuevoId(), fecha:d.fecha, concepto:card.concepto, tipo:"Cierre", monto:null, mes, pagado:false};
       if (ex) await api.actualizar("Movimientos", ex.fila, filaMov(Object.assign({},ex,{fecha:d.fecha,creado:ahoraTxt()}))); else await api.agregar("Movimientos", filaMov(m));
+    } else if (accion==="sueldo"){
+      // los cobros anteriores quedan con el monto viejo; los fijos de sueldo pasan al nuevo
+      for (const g of D.fijos.filter(x=>/^sueldo/i.test(x.concepto))){
+        const previos=R.ev.filter(e=>e.fijo===g && e.fecha<d.fecha && !e.montoMov);
+        for (const e of previos){ await leerTodo(); await guardarAjuste(e.concepto, e.tipo, e.mes, {fecha:e.fechaMov?e.fecha:undefined, monto:g.monto, pagado:e.pagado}); }
+        await api.celda("Fijos","C"+g.fila,d.monto);
+      }
     } else if (accion==="precio"){
       const m=d.fecha.slice(0,7);
       await api.agregar("Movimientos", filaMov({id:nuevoId(), fecha:m+"-01", concepto:d.concepto, tipo:"Precio", monto:d.monto, mes:m, nota:"Nuevo precio desde "+mesTxt(m)}));
@@ -1298,6 +1311,12 @@ async function cargar(imagen){
     const f=buscarFijo(r.concepto||""); if (f) tipo=f.tipo;
     let monto=r.monto===null||r.monto===undefined||r.monto===""?null:Number(r.monto);
     const d={concepto:r.concepto||"", tipo, monto, fecha, mes:fecha.slice(0,7), medio:r.medio?r.medio[0].toUpperCase()+r.medio.slice(1):"", nota:r.nota||"", pagado:false, adelante:true};
+    // cambio de sueldo («mi sueldo pasa a…», «a partir de hoy cobro…»): no es un cobro, cambia el monto desde el próximo cobro
+    if (f && /^sueldo/i.test(f.concepto) && monto && !/(cobr[eé]\b|me pagaron|me deposit|ya cobr|entr[oó] el sueldo)/i.test(texto) && /(pasa|a partir|desde|aument|nuevo|ahora|es de|sube|subi)/i.test(texto)){
+      const prox=R.ev.filter(e=>e.fijo&&/^sueldo/i.test(e.fijo.concepto)&&e.fecha>=R.hoy&&!e.mov).sort((a,b)=>a.fecha<b.fecha?-1:1)[0];
+      F={accion:"sueldo", d:{concepto:"Sueldo", tipo:"Cobro", monto, fecha:prox?prox.fecha:R.hoy, mes:prox?prox.mes:R.hoy.slice(0,7), medio:"", nota:"", pagado:false}, texto, editando:false, antes:f.monto};
+      avisoFin(); renderFicha(); return;
+    }
     let ev=null;
     const cardT = accion!=="gasto" ? (esTarjeta(d.concepto) || (/visa|tarjeta/i.test(d.concepto+" "+texto) && !buscarFijo(d.concepto) ? tarjetaDeTexto(d.concepto+" "+texto) : null)) : null;
     if (accion==="gasto"){ const tm=tarjetaDeMedio(d.medio); if (tm) d.medio=tm.concepto; }
