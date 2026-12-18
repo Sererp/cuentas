@@ -160,7 +160,7 @@ main{max-width:1180px;margin:0 auto;padding:10px}
 <script>
 "use strict";
 /* ===== Configuración fija (se completa con los datos de Azure) ===== */
-const VERSION = "17/12 16:17";
+const VERSION = "18/12 12:39";
 const CLIENT_ID = "cd68d38c-edf3-4380-b4a1-5e6ef1c427e4";
 const TENANT_ID = "2469bb2f-4f26-4959-ba53-73bfb205d531";
 const RUTA_EXCEL = "/Personal/Cuentas.xlsx";
@@ -785,7 +785,7 @@ function renderFicha(){
   if (MODO!=="mov") MODO="ficha";
   const d=F.d, ed=F.editando;
   const tag='<span class="tag t-'+esc(d.tipo)+'">'+esc(d.tipo)+'</span>';
-  let titulo = F.accion==="saldo"?"Saldo de hoy": F.accion==="cierre"?"Cierre · "+esc(corto(d.concepto||"Visa")): F.accion==="comida"?"Comida por día": F.accion==="precio"?"Nuevo precio · "+esc(d.concepto): F.accion==="sueldo"?"Nuevo sueldo": esc(d.concepto||"Sin concepto");
+  let titulo = F.accion==="saldo"?"Saldo de hoy": F.accion==="cierre"?"Cierre · "+esc(corto(d.concepto||"Visa")): F.accion==="comida"?"Comida por día": F.accion==="precio"?"Nuevo precio · "+esc(d.concepto): F.accion==="sueldo"?"Nuevo sueldo": F.accion==="quitar"?"Quitar · "+esc(d.concepto): esc(d.concepto||"Sin concepto");
   const visaEv = (F.ev&&F.ev.visa)? F.ev : (esTarjeta(d.concepto)&&R? R.ev.find(e=>e.visa&&e.card===esTarjeta(d.concepto)&&e.mes===d.mes) : null);
   let filas="";
   const campo=(lab,html)=>{ filas+='<tr><td>'+lab+'</td><td>'+html+'</td></tr>'; };
@@ -807,6 +807,12 @@ function renderFicha(){
     if (F.accion==="saldo"){ campo(/efectivo/i.test(d.medio||"")?"Tenés en efectivo":"Tenés en la cuenta", plata(d.monto)); campo("Fecha", fLarga(d.fecha)); }
     else if (F.accion==="cierre"){ campo("Cierra", fLarga(d.fecha)); const ce=resumenDeCierre(d); campo("Resumen", ce?mesTxt(ce.mes)+" (vence "+fCorta(ce.vence)+")":mesTxt(mesMas(d.fecha.slice(0,7),1))); }
     else if (F.accion==="comida"){ campo("Por día", plata(d.monto)); campo("Desde", fLarga(d.fecha)); }
+    else if (F.accion==="quitar"){
+      campo("Mes", mesTxt(d.mes));
+      campo("Vence", fLarga(d.fecha));
+      campo("Monto", d.monto?plata(d.monto):"—");
+      campo("Se quita", "Solo este mes; los demás meses siguen igual");
+    }
     else if (F.accion==="sueldo"){
       campo("Por quincena", plata(d.monto)+(F.antes?' <span class="sub">(antes '+plata(F.antes)+')</span>':''));
       campo("Desde", "Cobro "+fCorta(d.fecha));
@@ -892,8 +898,9 @@ function renderFicha(){
   let acc;
   if (ed) acc='<div class="acc"><button class="btn" data-f="guardar">Guardar</button><button class="btn sec" data-f="cancelar">Cancelar</button></div>';
   else if (F.accion==="editar") acc='<div class="acc tres"><button class="btn" data-f="guardar">Guardar</button><button class="btn sec" data-f="corregir">Corregir</button><button class="btn peligro" data-f="quitar">Quitar</button></div>';
+  else if (F.accion==="quitar") acc='<div class="acc"><button class="btn peligro" data-f="guardar">Quitar</button></div>';
   else acc='<div class="acc"><button class="btn" data-f="guardar">Guardar</button><button class="btn sec" data-f="corregir">Corregir</button></div>';
-  box.innerHTML='<div class="ficha"><div class="cab"><span class="n">'+titulo+'</span>'+(["saldo","cierre","comida","precio","sueldo"].includes(F.accion)?"":tag)+'</div><table>'+filas+'</table>'+acc+'</div>';
+  box.innerHTML='<div class="ficha"><div class="cab"><span class="n">'+titulo+'</span>'+(["saldo","cierre","comida","precio","sueldo","quitar"].includes(F.accion)?"":tag)+'</div><table>'+filas+'</table>'+acc+'</div>';
   if (F.accion==="editar" && !ed) box.querySelector(".acc").insertAdjacentHTML("afterend",'<div style="padding:0 12px 10px;text-align:right"><button class="btn sec" data-f="cerrar" style="padding:5px 10px;font-size:13px">Cerrar</button></div>');
   if (F.accion!=="editar" && !ed) box.querySelector(".acc").insertAdjacentHTML("afterend",'<div style="padding:0 12px 10px;text-align:right"><button class="btn sec" data-f="cerrar" style="padding:5px 10px;font-size:13px">Descartar</button></div>');
   if (MODO==="mov" && F) box.insertAdjacentHTML("afterbegin",'<div style="padding:8px 14px"><button class="btn sec mini" data-f="volver">‹ Volver a la lista</button></div>');
@@ -957,6 +964,7 @@ async function deshacer(){
   }catch(e){ aviso(e.message||String(e),5000,true); }
 }
 async function guardarFicha(){
+  if (F.accion==="quitar" && F.ev) return quitar(F.ev);
   if (F.editando) leerCampos();
   const d=F.d;
   if (!["saldo","cierre","comida","anticipo"].includes(F.accion) && !d.concepto){ aviso("Falta el concepto",2500,true); return; }
@@ -1329,6 +1337,11 @@ async function cargar(imagen){
     }
     else if (accion==="pagado"||accion==="vencimiento"){
       ev=evDe(d.concepto,d.mes);
+      // «este mes no va», «no viene», «sacalo»: se quita el vencimiento de ese mes
+      if (/(no va|no viene|no vino|no hay|no se paga|no corresponde|no lo pago|sac[aá]l[oa]|quit[aá]l[oa]|borr[aá]l[oa])/i.test(texto+" "+(r.nota||""))){
+        const q = ev || R.ev.filter(e=>!e.gasto&&e.tipo!=="Cobro"&&norm(e.concepto)===norm(d.concepto)&&!e.pagado&&e.fecha>=addDays(R.hoy,-31)).sort((a,b)=>a.fecha<b.fecha?-1:1)[0];
+        if (q){ F={accion:"quitar", ev:q, d:{concepto:q.concepto, tipo:q.tipo, monto:q.monto, fecha:q.venceReal||q.fecha, mes:q.mes, medio:"", nota:"", pagado:false}, texto, editando:false}; avisoFin(); renderFicha(); return; }
+      }
       if (accion==="pagado"){
         const cand=R.ev.filter(e=>!e.gasto&&e.tipo!=="Cobro"&&e.tipo!=="Saldo"&&norm(e.concepto)===norm(d.concepto)&&!e.pagado&&e.fecha>=addDays(R.hoy,-31)).sort((a,b)=>a.fecha<b.fecha?-1:1);
         if (cand.length) ev=cand[0];
