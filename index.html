@@ -160,7 +160,7 @@ main{max-width:1180px;margin:0 auto;padding:10px}
 <script>
 "use strict";
 /* ===== Configuración fija (se completa con los datos de Azure) ===== */
-const VERSION = "18/12 12:47";
+const VERSION = "18/12 13:28";
 const CLIENT_ID = "cd68d38c-edf3-4380-b4a1-5e6ef1c427e4";
 const TENANT_ID = "2469bb2f-4f26-4959-ba53-73bfb205d531";
 const RUTA_EXCEL = "/Personal/Cuentas.xlsx";
@@ -607,7 +607,10 @@ function pieQ(q){
     det+=fila("Saldo actual", plata(R.balHoy));
     if (q.reserva) det+=fila("Reservado comida hasta el "+fCorta(q.fin), neg(q.reserva));
     const resto=q.saldoFin-(R.balHoy-(q.reserva||0));
-    if (Math.round(resto)) det+=fila((resto<0?"Pagos pendientes":"Cobros y pagos pendientes")+" hasta el "+fCorta(q.fin), (resto<0?neg(resto):'+'+plata(resto)));
+    const cob=q.ev.filter(e=>e.fecha>R.hoy&&e.tipo==="Cobro"&&!e.anulado).reduce((t,e)=>t+(e.monto||0),0);
+    const pag=cob-resto;
+    if (Math.round(cob)) det+=fila("Cobros pendientes hasta el "+fCorta(q.fin), '+'+plata(cob));
+    if (Math.round(pag)) det+=fila("Pagos pendientes hasta el "+fCorta(q.fin), pag>0?neg(pag):'+'+plata(-pag));
   } else det+=fila("Saldo al "+fCorta(q.fin), plata(q.saldoFin));
   if (q.comprometido>0 && q.libreHasta) det+=fila("Reserva para pagos", neg(q.comprometido));
   let tot=plata(q.libre);
