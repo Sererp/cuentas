@@ -160,7 +160,7 @@ main{max-width:1180px;margin:0 auto;padding:10px}
 <script>
 "use strict";
 /* ===== Configuración fija (se completa con los datos de Azure) ===== */
-const VERSION = "20/12 14:40";
+const VERSION = "22/12 16:28";
 const CLIENT_ID = "cd68d38c-edf3-4380-b4a1-5e6ef1c427e4";
 const TENANT_ID = "2469bb2f-4f26-4959-ba53-73bfb205d531";
 const RUTA_EXCEL = "/Personal/Cuentas.xlsx";
@@ -452,7 +452,7 @@ function generar(hasta){
   for (const e of lista){ if (!e.gasto && !["Cobro","Saldo","Traspaso"].includes(e.tipo)){ const h=habilAnterior(e.fecha); if (h!==e.fecha){ if (!e.visa) e.venceReal=e.fecha; e.fecha=h; } } }
   return lista.filter(e=>e.fecha>=inicio&&e.fecha<=hasta);
 }
-function fase(e){ if (e.tipo==="Traspaso") return 1; if (e.tipo==="Cobro" && e.fijo) return 0; if (e.tipo==="Cobro") return 2; if (e.gasto||e.tipo==="Saldo") return 2; return e.pagado?1:3; }
+function fase(e){ if (e.tipo==="Traspaso") return 1; if (e.tipo==="Cobro" && e.fijo && !e.mov) return 0; if (e.tipo==="Cobro") return 2; if (e.gasto||e.tipo==="Saldo") return 2; return e.pagado?1:3; }
 function ordenar(ev){ return ev.slice().sort((a,b)=> a.fecha<b.fecha?-1:a.fecha>b.fecha?1: fase(a)-fase(b) || (fase(a)===2? String(a.creado).localeCompare(String(b.creado)):0)); }
 function aplicar(bal,e){ if (e.tipo==="Saldo") return e.monto??bal; if (e.enVisa || e.tipo==="Traspaso") return bal; const m=e.monto||0; return e.tipo==="Cobro"?bal+m:bal-m; }
 function esEfectivo(e){ return /efectivo/i.test(norm(e.medio||"")); }
@@ -476,6 +476,11 @@ function calcular(){
     const marcado = e.mov && /^\d{4}-\d{2}-\d{2}/.test(e.mov.creado||"") ? e.mov.creado.slice(0,10) : hoy;
     const dia = marcado<hoy ? marcado : hoy;
     if (e.fecha>dia){ if (!e.venceReal) e.venceReal=e.vence||e.fecha; e.fecha=dia; } }
+  // un cobro fijo de hoy no cuenta hasta que se confirme («cobré…»); si no se confirma, se da por cobrado desde mañana
+  // también si después de su fecha se informó un saldo (el saldo informado no lo incluía)
+  for (const e of gen) if (e.mov && !e.creado) e.creado=e.mov.creado;
+  const ultSaldo=gen.filter(e=>e.tipo==="Saldo"&&e.fecha<=hoy).reduce((m,e)=>e.fecha>m?e.fecha:m,"");
+  for (const e of gen) if (e.tipo==="Cobro" && e.fijo && !e.mov && e.fecha<=hoy && (e.fecha===hoy || e.fecha<=ultSaldo)){ e.esperado=true; e.fecha=addDays(hoy,1); }
   const ev=ordenar(gen);
   const cobros=[...new Set(ev.filter(e=>e.tipo==="Cobro"&&e.fijo&&/^sueldo/i.test(e.concepto)).map(e=>e.fecha))].sort();
   const bordes=[inicio, ...cobros.filter(d=>d>inicio)];
@@ -1300,8 +1305,13 @@ async function cargar(imagen){
     if (!r.accion && r.concepto && buscarFijo(r.concepto)) r.accion="vencimiento";
     if (r.accion==="cobro"){
       const fecha=parseFecha(r.fecha)||R.hoy;
-      const cand=R.ev.filter(e=>e.tipo==="Cobro"&&e.fijo&&/sueldo/i.test(e.concepto)&&Math.abs(diffDays(fecha,e.fecha))<=12).sort((a,b)=>Math.abs(diffDays(fecha,a.fecha))-Math.abs(diffDays(fecha,b.fecha)));
-      if (!cand.length){ aviso("No encontramos un cobro de sueldo cerca de esa fecha",3500,true); return; }
+      // cobros fijos cercanos (sueldo, aguinaldo); primero el que nombra el texto, después los no confirmados
+      const nombre=norm((r.concepto||"")+" "+texto);
+      const nombrado=e=>/aguinaldo/.test(nombre)===/aguinaldo/i.test(e.concepto);
+      const pend=e=>e.esperado||!e.mov;
+      const cand=R.ev.filter(e=>e.tipo==="Cobro"&&e.fijo&&Math.abs(diffDays(fecha,e.fecha))<=12)
+        .sort((a,b)=> (nombrado(b)-nombrado(a)) || (pend(b)-pend(a)) || (Math.abs(diffDays(fecha,a.fecha))-Math.abs(diffDays(fecha,b.fecha))));
+      if (!cand.length){ avisoFin(); aviso("No encontramos un cobro cerca de esa fecha",3500,true); return; }
       const e=cand[0];
       const conEf=/efectivo/i.test(texto);
       F={accion:"editar", d:{concepto:e.concepto, tipo:"Cobro", monto:(r.monto&&!conEf)?Number(r.monto):e.monto, efectivo:(conEf&&r.monto)?Number(r.monto):0, fecha, mes:e.mes, medio:"", nota:"", pagado:false}, ev:e, editando:false};
