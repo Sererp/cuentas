@@ -160,7 +160,7 @@ main{max-width:1180px;margin:0 auto;padding:10px}
 <script>
 "use strict";
 /* ===== Configuración fija (se completa con los datos de Azure) ===== */
-const VERSION = "22/12 16:28";
+const VERSION = "22/12 16:49";
 const CLIENT_ID = "cd68d38c-edf3-4380-b4a1-5e6ef1c427e4";
 const TENANT_ID = "2469bb2f-4f26-4959-ba53-73bfb205d531";
 const RUTA_EXCEL = "/Personal/Cuentas.xlsx";
@@ -452,7 +452,7 @@ function generar(hasta){
   for (const e of lista){ if (!e.gasto && !["Cobro","Saldo","Traspaso"].includes(e.tipo)){ const h=habilAnterior(e.fecha); if (h!==e.fecha){ if (!e.visa) e.venceReal=e.fecha; e.fecha=h; } } }
   return lista.filter(e=>e.fecha>=inicio&&e.fecha<=hasta);
 }
-function fase(e){ if (e.tipo==="Traspaso") return 1; if (e.tipo==="Cobro" && e.fijo && !e.mov) return 0; if (e.tipo==="Cobro") return 2; if (e.gasto||e.tipo==="Saldo") return 2; return e.pagado?1:3; }
+function fase(e){ if (e.tipo==="Traspaso") return 1; if (e.tipo==="Cobro" && e.fijo && !e.mov) return 0; if (e.tipo==="Cobro") return 2; if (e.gasto||e.tipo==="Saldo") return 2; if (e.pagado && e.mov && e.creado) return 2; return e.pagado?1:3; }
 function ordenar(ev){ return ev.slice().sort((a,b)=> a.fecha<b.fecha?-1:a.fecha>b.fecha?1: fase(a)-fase(b) || (fase(a)===2? String(a.creado).localeCompare(String(b.creado)):0)); }
 function aplicar(bal,e){ if (e.tipo==="Saldo") return e.monto??bal; if (e.enVisa || e.tipo==="Traspaso") return bal; const m=e.monto||0; return e.tipo==="Cobro"?bal+m:bal-m; }
 function esEfectivo(e){ return /efectivo/i.test(norm(e.medio||"")); }
@@ -1060,7 +1060,7 @@ async function alternarPagado(ev){
     abrirEvento(ev.clave); F.d.pagado=true; F.editando=true; F.soloEdicion=true; renderFicha(); aviso("Confirmá cuánto pagaste",2500); return;
   }
   await conAviso("Guardando…", async ()=>{
-    if (ev.mov && !ev.fijo){ const m=Object.assign({},ev.mov,{pagado:!ev.pagado}); await api.actualizar("Movimientos", ev.mov.fila, filaMov(m)); }
+    if (ev.mov && !ev.fijo){ const m=Object.assign({},ev.mov,{pagado:!ev.pagado, creado:ahoraTxt()}); await api.actualizar("Movimientos", ev.mov.fila, filaMov(m)); }
     else await guardarAjuste(ev.concepto, ev.tipo, ev.mes, {fecha:ev.visa?ev.vence:(ev.fechaMov?(ev.venceReal||ev.fecha):undefined), pagado:!ev.pagado});
   }, ev.pagado?"Desmarcado":"Pagado");
 }
