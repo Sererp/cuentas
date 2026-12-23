@@ -160,7 +160,7 @@ main{max-width:1180px;margin:0 auto;padding:10px}
 <script>
 "use strict";
 /* ===== Configuración fija (se completa con los datos de Azure) ===== */
-const VERSION = "22/12 16:49";
+const VERSION = "23/12 17:19";
 const CLIENT_ID = "cd68d38c-edf3-4380-b4a1-5e6ef1c427e4";
 const TENANT_ID = "2469bb2f-4f26-4959-ba53-73bfb205d531";
 const RUTA_EXCEL = "/Personal/Cuentas.xlsx";
@@ -1377,6 +1377,16 @@ async function cargar(imagen){
     if (accion==="ingreso") d.tipo="Cobro";
     if (accion==="gasto" && !d.medio) d.medio="Mercado Pago";
     if (accion==="gasto" && tarjetaDeMedio(d.medio)){ const mc=(texto+" "+d.nota).match(/(\d+)\s*cuotas/i); if (mc && +mc[1]>1) d.cuotas=+mc[1]; }
+    // «a pagar en el resumen de febrero», «va al próximo resumen»: se pasa a ese resumen (fecha = día siguiente al cierre anterior)
+    if (accion==="gasto" && tarjetaDeMedio(d.medio)){
+      const tm=tarjetaDeMedio(d.medio), t=norm(texto+" "+d.nota);
+      const natural=resumenCompra(tm,d.fecha);
+      let dest=null;
+      const mm=t.match(/resumen de (enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre)/);
+      if (mm){ const n=MESES.findIndex(x=>norm(x)===mm[1].replace("setiembre","septiembre")); dest=R.ev.filter(e=>e.visa&&e.card===tm&&+e.mes.slice(5,7)===n+1&&e.fecha>=R.hoy).sort((a,b)=>a.mes<b.mes?-1:1)[0]||null; }
+      else if (/(proximo|siguiente) resumen/.test(t) && natural) dest=R.ev.filter(e=>e.visa&&e.card===tm&&e.mes>natural.mes).sort((a,b)=>a.mes<b.mes?-1:1)[0]||null;
+      if (dest && (!natural || dest.mes>natural.mes)){ const orig=d.fecha; d.fecha=addDays(dest.cierreAnt,1); d.mes=d.fecha.slice(0,7); d.nota="Compra "+fCorta(orig); }
+    }
     F={accion:accion==="pagado"?"vencimiento":accion, d, texto, conceptoIA:d.concepto, ev, editando:false};
     if (accion==="pagado") F.accion="pagado";
     if (accion==="saldo"){ d.fecha=R.hoy; d.medio=/efectivo/i.test(texto)?"Efectivo":""; }
