@@ -78,6 +78,7 @@ main{max-width:1180px;margin:0 auto;padding:10px}
 .pie .tot{display:block;font-size:12px;opacity:.85;margin-top:2px}
 .det{background:#fbfcfd;border-bottom:1px solid var(--linea)}
 .det .it{font-size:13px;padding:6px 12px 6px 22px}
+.evo .barra{display:block;height:4px;background:#eef0f3;border-radius:2px;margin-top:5px}.evo .barra i{display:block;height:4px;background:#8a94a6;border-radius:2px}
 .tag{font-size:11px;padding:2px 7px;border-radius:4px;white-space:nowrap}
 .t-Fijo{background:var(--bbg);color:var(--marino)}.t-Servicio{background:var(--abg);color:var(--atx)}.t-Tarjeta{background:var(--pbg);color:var(--ptx)}
 .t-Crédito{background:var(--rbg);color:var(--rtx)}.t-Comida{background:var(--vbg);color:var(--vtx)}.t-Gasto{background:var(--tbg);color:var(--ttx)}
@@ -537,7 +538,8 @@ function calcular(){
   const proxCobro=cobros.find(d=>d>hoy);
   const montoProx=proxCobro? ev.filter(e=>e.tipo==="Cobro"&&e.fecha===proxCobro).reduce((s,e)=>s+(e.monto||0),0):0;
   const idx={}; ev.forEach(e=>{ idx[e.clave]=e; if (e.detalle) e.detalle.consumos.forEach(c=>idx[c.clave]=c); });
-  return {hoy, Q, balHoy, sh, haySaldo, reserva, diasRest, comidaHoy, libre:minimo, proxCobro, montoProx, qa, ev, idx};
+  const largo=generar(addDays(hoy,215)).filter(e=>e.visa); // solo para ver la evolución de las tarjetas
+  return {hoy, Q, balHoy, sh, haySaldo, reserva, diasRest, comidaHoy, libre:minimo, proxCobro, montoProx, qa, ev, idx, largo};
 }
 
 /* ===== Pantalla ===== */
@@ -678,11 +680,29 @@ function htmlTarjetas(){
       if (s){ const k2="t:"+s.clave, ab2=abierto(k2,false);
         h+='<div class="sub-t" data-ui="'+k2+'" data-def="0"><span>Siguiente: resumen '+MESES[+s.mes.slice(5,7)-1]+' · pagás '+fCorta(s.fecha)+'</span><span>'+plata(s.monto)+' '+flecha(ab2)+'</span></div>';
         if (ab2) h+=detalleTarjeta(s); }
+      h+=htmlEvolucion(card);
       h+='</div>';
     }
     h+='</div>';
   }
   return h+'</div>';
+}
+function htmlEvolucion(card){
+  const lst=(R.largo||[]).filter(e=>e.card===card&&!(e.pagado&&e.fecha<R.hoy)).sort((x,y)=>x.vence<y.vence?-1:1).slice(0,6);
+  if (lst.length<2) return "";
+  const k="evo:"+card.concepto, ab=abierto(k,false);
+  let h='<div class="sub-t" data-ui="'+k+'" data-def="0"><span>Próximos '+lst.length+' resúmenes</span><span>'+flecha(ab)+'</span></div>';
+  if (!ab) return h;
+  const max=Math.max(...lst.map(e=>e.monto||0))||1;
+  for (const e of lst){
+    const esC=c=>/cuota/i.test(String(c.nro||"")), cu=e.detalle.cuotas.filter(esC).reduce((s,c)=>s+c.monto,0), im=e.detalle.cuotas.filter(c=>!esC(c)).reduce((s,c)=>s+c.monto,0), co=e.detalle.consumos.reduce((s,g)=>s+(g.monto||0),0);
+    const fin=e.detalle.cuotas.filter(c=>{ const m=String(c.nro||"").match(/(\d+)\s*\/\s*(\d+)/); return m&&m[1]===m[2]; }).map(c=>c.concepto.replace(/\s*\(cuotas?.*\)$/i,""));
+    h+='<div class="it evo"><span class="c">'+MESES[+e.mes.slice(5,7)-1]+' · vence '+fCorta(e.vence)+(e.pagado?' · pagado':e.estimado?'':' · real')+
+       '<br><span class="d">Cuotas '+plata(cu)+(co?' · consumos '+plata(co):'')+(im?' · otros '+plata(im):'')+'</span>'+
+       (fin.length?'<br><span class="d">Última cuota: '+esc(fin.join(", "))+'</span>':'')+
+       '<span class="barra"><i style="width:'+Math.round((e.monto||0)/max*100)+'%"></i></span></span><span class="m">'+plata(e.monto)+'</span></div>';
+  }
+  return h;
 }
 function htmlAvisos(){
   const out=[];
