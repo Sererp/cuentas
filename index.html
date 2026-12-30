@@ -160,7 +160,7 @@ main{max-width:1180px;margin:0 auto;padding:10px}
 <script>
 "use strict";
 /* ===== Configuración fija (se completa con los datos de Azure) ===== */
-const VERSION = "23/12 17:19";
+const VERSION = "30/12 12:50";
 const CLIENT_ID = "cd68d38c-edf3-4380-b4a1-5e6ef1c427e4";
 const TENANT_ID = "2469bb2f-4f26-4959-ba53-73bfb205d531";
 const RUTA_EXCEL = "/Personal/Cuentas.xlsx";
@@ -277,8 +277,9 @@ const api = {
     for (const w of ESCRITO.filter(w=>w.hoja===nombre)){
       const norm1=v=>String(v===null||v===undefined?"":v).replace(/^'/,"");
       const clave=f=>nombre==="Fijos"? norm1(f[0])+"|"+norm1(f[4]) : norm1(f[0]);
-      if (w.op==="add"){ if (!filas.some(f=>clave(f)===clave(w.valores))) filas.push(w.valores.map(norm1)); }
-      else if (w.op==="upd"){ const i=w.fila-(fila1+1); if (i>=0&&i<filas.length&&norm1(filas[i][0])===norm1(w.valores[0])&&filas[i].map(norm1).join("|")!==w.valores.map(norm1).join("|")) filas[i]=w.valores.map(norm1); }
+      const crudo=v=>typeof v==="string"?v.replace(/^'/,""):(v===null||v===undefined?"":v); // números quedan como números (871135.89 no es 87.113.589)
+      if (w.op==="add"){ if (!filas.some(f=>clave(f)===clave(w.valores))) filas.push(w.valores.map(crudo)); }
+      else if (w.op==="upd"){ const i=w.fila-(fila1+1); if (i>=0&&i<filas.length&&norm1(filas[i][0])===norm1(w.valores[0])&&filas[i].map(norm1).join("|")!==w.valores.map(norm1).join("|")) filas[i]=w.valores.map(crudo); }
     }
     return { inicio: fila1+1, filas };
   },
